@@ -1,9 +1,14 @@
 from pydantic_settings import BaseSettings
 
-class Settings(BaseSettings):
-    gee_key_path: str = "credentials/cloud-removal-project-3dbcb577b7d4.json"
-    model_weights_path: str = "weights/best_model_13band.pth"
 
+class Settings(BaseSettings):
+    gee_key_path: str = "backend/credentials/cloud-removal-project-3dbcb577b7d4.json"
+    model_weights_path: str = "backend/weights/best_model_13band.pth"
+
+    model_config = {
+        "protected_namespaces": (),
+        "env_file": ".env"
+    }
 
     # model
     model_in_ch: int = 15
@@ -25,8 +30,5 @@ class Settings(BaseSettings):
     # logging
     log_level: str = "INFO"
 
-    class Config:
-        env_file = ".env"
 
 settings = Settings()
-
