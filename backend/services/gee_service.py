@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import ee
 import numpy as np
 import requests
-from backend.config import settings
+from config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +113,7 @@ def load_best_pair(lon: float, lat: float, start_date: str, end_date: str) -> tu
     s2_arr   = _normalize_s2(_ee_to_numpy(s2_image, region))
     s1_arr   = _normalize_s1(_ee_to_numpy(s1_image, region))
 
-    combined = np.concatenate([s1_arr, s2_arr], axis=0)       
+    combined = np.concatenate([s1_arr, s2_arr], axis=0)
 
     metadata = {
         's2_date':       s2_date.strftime('%Y-%m-%d'),
