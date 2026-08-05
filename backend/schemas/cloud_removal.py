@@ -1,4 +1,5 @@
 from datetime import date as dt_date
+from typing import Optional
 from pydantic import BaseModel, Field
 
 class BaseRequest(BaseModel):
@@ -21,6 +22,11 @@ class CandidateImage(BaseModel):
     image_date: dt_date = Field(..., alias="date", description="Image date", json_schema_extra={"example": "2024-06-15"})
     cloud_percent: float = Field(..., description="Cloud coverage percentage", json_schema_extra={"example": 12.5})
     image_id: str = Field(..., description="Satellite image identifier", json_schema_extra={"example": "COPERNICUS_20240615_001"})
+    thumbnail_url: Optional[str] = Field(
+        default=None,
+        description="Direct PNG thumbnail URL (RGB true color) for this image, or null if generation failed",
+        json_schema_extra={"example": "https://earthengine.googleapis.com/v1/.../thumb.png"}
+    )
 
 class SearchResponse(BaseModel):
     status: str = Field(..., description="Request status", json_schema_extra={"example": "success"})
@@ -30,4 +36,6 @@ class AnalyzeResponse(BaseModel):
     status: str = Field(..., description="Request status", json_schema_extra={"example": "success"})
     cloudy_img: str = Field(..., description="Base64 encoded original cloudy image")
     cleaned_img: str = Field(..., description="Base64 encoded cloud-removed image")
-    metadata: dict = Field(..., description="Additional information", json_schema_extra={"example": {"image_id": "COPERNICUS_20240615_001", "cloud_percent": 12.5, "model": "UNet"}})
+    sar_img: str = Field(..., description="Base64 encoded Sentinel-1 VV/VH visualization")
+    ground_truth_img: str = Field(..., description="Base64 encoded low-cloud S2 reference image")
+    metadata: dict = Field(..., description="Additional information", json_schema_extra={"example": {"image_id": "COPERNICUS_20240615_001"}})

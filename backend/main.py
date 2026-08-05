@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from config import settings
-from routers.analyze import router
+from routers.cloud_removal import router
 from services.gee_service import init_gee
 
 logging.basicConfig(

@@ -5,10 +5,10 @@ class ConvBlock(nn.Module):
     def __init__(self, in_ch: int, out_ch: int):
         super().__init__()
         self.block = nn.Sequential(
-            nn.Conv2d(in_ch,  out_ch, kernel_size=3, padding=1, bias=False),
+            nn.Conv2d(in_ch,  out_ch, kernel_size=3, padding=1),
             nn.BatchNorm2d(out_ch),
             nn.ReLU(inplace=True),
-            nn.Conv2d(out_ch, out_ch, kernel_size=3, padding=1, bias=False),
+            nn.Conv2d(out_ch, out_ch, kernel_size=3, padding=1),
             nn.BatchNorm2d(out_ch),
             nn.ReLU(inplace=True)
         )
@@ -21,15 +21,15 @@ class AttentionGate(nn.Module):
     def __init__(self, F_g: int, F_l: int, F_int: int):
         super().__init__()
         self.W_g = nn.Sequential(
-            nn.Conv2d(F_g,   F_int, kernel_size=1, bias=False),
+            nn.Conv2d(F_g,   F_int, kernel_size=1),
             nn.BatchNorm2d(F_int)
         )
         self.W_x = nn.Sequential(
-            nn.Conv2d(F_l,   F_int, kernel_size=1, bias=False),
+            nn.Conv2d(F_l,   F_int, kernel_size=1),
             nn.BatchNorm2d(F_int)
         )
         self.psi = nn.Sequential(
-            nn.Conv2d(F_int, 1,     kernel_size=1, bias=False),
+            nn.Conv2d(F_int, 1,     kernel_size=1),
             nn.BatchNorm2d(1),
             nn.Sigmoid()
         )
@@ -82,7 +82,8 @@ class UNetAttention(nn.Module):
         self.dec1 = ConvBlock(128,  64)
 
         # output
-        self.out_conv = nn.Conv2d(64, out_ch, kernel_size=1)
+        # Keep this name aligned with the training checkpoint (out.weight/out.bias).
+        self.out = nn.Conv2d(64, out_ch, kernel_size=1)
         self.sigmoid  = nn.Sigmoid()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -112,4 +113,4 @@ class UNetAttention(nn.Module):
         e1 = self.att1(g=d1, x=e1)
         d1 = self.dec1(torch.cat([d1, e1], dim=1))
 
-        return self.sigmoid(self.out_conv(d1))
+        return self.sigmoid(self.out(d1))
