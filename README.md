@@ -11,10 +11,15 @@ Interactive web platform for cloud removal from Sentinel-2 imagery using Sentine
 - Before/After visualization
 - Google Earth Engine integration
 
-## Stack
+## Tech Stack
 
+### Backend
 - FastAPI
-- Google Earth Engine
 - PyTorch
-- Leaflet.js
+- Google Earth Engine
+
+### Frontend
 - React
+- TypeScript
+- Leaflet.js
+- CSS
