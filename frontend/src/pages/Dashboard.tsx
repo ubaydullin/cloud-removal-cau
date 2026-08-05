@@ -43,7 +43,7 @@ export function Dashboard() {
       setCandidates(res.candidates);
       setHasSearched(true);
     } catch (err) {
-      setSearchError(err instanceof ApiError ? err.message : 'Qidiruvda xato yuz berdi');
+      setSearchError(err instanceof ApiError ? err.message : 'Search failed');
     } finally {
       setSearchLoading(false);
     }
@@ -56,8 +56,7 @@ export function Dashboard() {
     setAnalyzeError(null);
     setResult(null);
     try {
-      // Aynan shu sanadagi tasvirni olish uchun oralig'ni bitta kunga toraytiramiz —
-      // backend har doim eng "bulutli" (yoki berilgan oraliqdagi birinchi) tasvirni oladi.
+      // Restrict the query to the selected acquisition date.
       const res = await analyzeImage({
         ...point,
         start_date: candidate.date,
@@ -65,7 +64,7 @@ export function Dashboard() {
       });
       setResult(res);
     } catch (err) {
-      setAnalyzeError(err instanceof ApiError ? err.message : 'Tahlilda xato yuz berdi');
+      setAnalyzeError(err instanceof ApiError ? err.message : 'Analysis failed');
     } finally {
       setAnalyzeLoading(false);
     }

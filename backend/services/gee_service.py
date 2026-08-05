@@ -57,8 +57,7 @@ def _cloud_mask_percent(image: ee.Image, region: ee.Geometry) -> float:
     if probabilities.size().getInfo() > 0:
         probability = ee.Image(probabilities.first()).select('probability')
     else:
-        # Defensive fallback for acquisitions missing from the probability
-        # collection. QA60 bits 10 and 11 represent cloud and cirrus.
+        # QA60 bits 10 and 11 flag cloud and cirrus when probability data is missing.
         qa = image.select('QA60')
         probability = (
             qa.bitwiseAnd(1 << 10).neq(0)
@@ -77,11 +76,7 @@ def _find_s1_image(
     region: ee.Geometry,
     s2_date: datetime,
 ) -> tuple[ee.Image, datetime, dict]:
-    """
-    S2 sanasi atrofidan S1 tasvirini qidiradi. Agar boshlang'ich oyna (s1_date_window)
-    ichida topilmasa, oynani ikki barobar kengaytirib settings.s1_max_window
-    chegarasigacha qayta uradi. Hech narsa topilmasa aniq xabar bilan xato beradi.
-    """
+    """Find the nearest S1 acquisition, widening the date window if needed."""
     window = settings.s1_date_window
     max_window = getattr(settings, "s1_max_window", window * 4)
 
@@ -99,9 +94,7 @@ def _find_s1_image(
               .filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VH'))
         )
 
-        # Prefer acquisitions whose footprint contains the whole model ROI,
-        # avoiding partially missing/border patches. Fall back to intersecting
-        # scenes only when no full-coverage acquisition exists.
+        # Prefer full-ROI coverage; fall back to intersecting scenes.
         full_coverage = base_collection.filter(
             ee.Filter.contains(leftField='.geo', rightValue=region)
         )
@@ -157,7 +150,7 @@ def _find_reference_s2(
     """Find a low-cloud S2 image near the cloudy acquisition as a GT proxy."""
     window = settings.reference_date_window
     start = (cloudy_date - timedelta(days=window)).strftime('%Y-%m-%d')
-    # Earth Engine filterDate uses an exclusive end date.
+    # Earth Engine filterDate excludes the end date.
     end = (cloudy_date + timedelta(days=window + 1)).strftime('%Y-%m-%d')
     collection = (
         ee.ImageCollection('COPERNICUS/S2_HARMONIZED')
@@ -185,12 +178,7 @@ def _find_reference_s2(
 
 
 def _thumbnail_url(image_id: str, region: ee.Geometry) -> Optional[str]:
-    """
-    Berilgan S2 tasvir uchun kichik RGB thumbnail URL generatsiya qiladi.
-    Bu faqat URL yaratadi (og'ir emas), haqiqiy rasm brauzerda so'ralganda yuklanadi.
-    Agar biror sabab bilan generatsiya qilinmasa (masalan xato bandlar), None qaytaradi
-    va chaqiruvchi tomon buni frontendda placeholder bilan almashtiradi.
-    """
+    """Return an RGB thumbnail URL, or None if generation fails."""
     try:
         image = ee.Image(image_id).select(['B4', 'B3', 'B2'])
         return image.getThumbURL({
@@ -232,8 +220,7 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
         ee.ImageCollection('COPERNICUS/S2_HARMONIZED')
         .filterBounds(region)
         .filterDate(start_date, end_date)
-        # Sample across the date range first. Sorting by cloudiness here used
-        # to make every returned image nearly 100% cloudy.
+        # Random sampling avoids returning only the cloudiest scenes.
         .randomColumn('search_sample', 42)
         .sort('search_sample')
         .limit(settings.candidate_pool_size)
@@ -249,8 +236,7 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
 
         candidates.append({
             'date': date,
-            # This is the selected model ROI percentage, not the metadata
-            # percentage for the entire Sentinel-2 granule.
+            # Cloud coverage for the model ROI, not the full granule.
             'cloud_percent': _cloud_mask_percent(ee.Image(item['id']), region),
             'image_id': item['id'],
             'thumbnail_url': _thumbnail_url(item['id'], region)

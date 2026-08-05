@@ -52,23 +52,19 @@ class UNetAttention(nn.Module):
     def __init__(self, in_ch: int = 15, out_ch: int = 13):
         super().__init__()
 
-        # encoder
         self.enc1 = ConvBlock(in_ch, 64)
         self.enc2 = ConvBlock(64,    128)
         self.enc3 = ConvBlock(128,   256)
         self.enc4 = ConvBlock(256,   512)
         self.pool = nn.MaxPool2d(kernel_size=2, stride=2)
 
-        # bottleneck
         self.bottleneck = ConvBlock(512, 1024)
 
-        # attention gates
         self.att4 = AttentionGate(F_g=512,  F_l=512,  F_int=256)
         self.att3 = AttentionGate(F_g=256,  F_l=256,  F_int=128)
         self.att2 = AttentionGate(F_g=128,  F_l=128,  F_int=64)
         self.att1 = AttentionGate(F_g=64,   F_l=64,   F_int=32)
 
-        # decoder
         self.up4  = nn.ConvTranspose2d(1024, 512, kernel_size=2, stride=2)
         self.dec4 = ConvBlock(1024, 512)
 
@@ -81,22 +77,18 @@ class UNetAttention(nn.Module):
         self.up1  = nn.ConvTranspose2d(128,  64,  kernel_size=2, stride=2)
         self.dec1 = ConvBlock(128,  64)
 
-        # output
-        # Keep this name aligned with the training checkpoint (out.weight/out.bias).
+        # Matches the training checkpoint's out.weight/out.bias keys.
         self.out = nn.Conv2d(64, out_ch, kernel_size=1)
         self.sigmoid  = nn.Sigmoid()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # encoder
         e1 = self.enc1(x)
         e2 = self.enc2(self.pool(e1))
         e3 = self.enc3(self.pool(e2))
         e4 = self.enc4(self.pool(e3))
 
-        # bottleneck
         b = self.bottleneck(self.pool(e4))
 
-        # decoder + attention + skip connections
         d4 = self.up4(b)
         e4 = self.att4(g=d4, x=e4)
         d4 = self.dec4(torch.cat([d4, e4], dim=1))

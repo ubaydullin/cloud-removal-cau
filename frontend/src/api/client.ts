@@ -1,13 +1,11 @@
 import axios from 'axios';
 import type { SearchParams, SearchResponse, AnalyzeResponse } from '../types';
 
-// .env faylida VITE_API_BASE_URL ni backend manzilingizga moslang
-// masalan: VITE_API_BASE_URL=http://localhost:8000
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 const client = axios.create({
   baseURL: BASE_URL,
-  timeout: 180_000, // GEE so'rovlari va model inference sekin bo'lishi mumkin
+  timeout: 180_000, // GEE requests and inference can be slow.
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -26,14 +24,14 @@ function toApiError(err: unknown): ApiError {
     const detail = err.response?.data?.detail;
     if (detail) return new ApiError(detail, err.response?.status);
     if (err.code === 'ECONNABORTED') {
-      return new ApiError('So\u02bbrov vaqti tugadi — server javob bermayapti. Qaytadan urinib ko\u02bbring.');
+      return new ApiError('Request timed out — the server did not respond. Please try again.');
     }
     if (!err.response) {
-      return new ApiError('Backend serverga ulanib bo\u02bblmadi. Server ishga tushirilganini tekshiring.');
+      return new ApiError('Unable to connect to the backend server. Verify that it is running.');
     }
     return new ApiError(err.message, err.response.status);
   }
-  return new ApiError('Noma\u02bblum xato yuz berdi.');
+  return new ApiError('An unexpected error occurred.');
 }
 
 export async function searchCloudyImages(params: SearchParams): Promise<SearchResponse> {

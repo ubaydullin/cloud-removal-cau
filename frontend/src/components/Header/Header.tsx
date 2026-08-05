@@ -7,9 +7,9 @@ interface HeaderProps {
 }
 
 const STEPS: { id: Step; label: string; index: string }[] = [
-  { id: 'locate', label: 'Hududni tanlash', index: '01' },
-  { id: 'select', label: 'Bulutli tasvirni tanlash', index: '02' },
-  { id: 'result', label: 'Natija', index: '03' },
+  { id: 'locate', label: 'Select Area', index: '01' },
+  { id: 'select', label: 'Select Cloudy Image', index: '02' },
+  { id: 'result', label: 'Results', index: '03' },
 ];
 
 export function Header({ activeStep }: HeaderProps) {

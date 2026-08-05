@@ -1,36 +1,36 @@
 # Uzcosmos — Cloud Removal Frontend
 
-React + Vite + TypeScript + Leaflet asosida qurilgan frontend. FastAPI backend (`/api/search`, `/api/analyze`) bilan ishlaydi.
+React + Vite + TypeScript + Leaflet frontend for the FastAPI backend (`/api/search`, `/api/analyze`).
 
-## Ishga tushirish
+## Getting started
 
 ```bash
 npm install
 npm run dev
 ```
 
-`.env` faylida `VITE_API_BASE_URL` ni backend manzilingizga moslang (default: `http://localhost:8000`).
+Set `VITE_API_BASE_URL` in `.env` to the backend address (default: `http://localhost:8000`).
 
-## Papka strukturasi
+## Project structure
 
 ```
 src/
-├── api/client.ts          # FastAPI bilan bog'lanish (axios)
-├── types/index.ts         # Backend schema'lariga mos TypeScript type'lar
-├── styles/tokens.css      # Dizayn tokenlari (rang, tipografiya, spacing)
+├── api/client.ts          # FastAPI client (Axios)
+├── types/index.ts         # TypeScript types matching backend schemas
+├── styles/tokens.css      # Design tokens
 ├── components/
-│   ├── Header/             # Wordmark + qadam indikatori
-│   ├── MapView/             # Leaflet xarita, nuqta tanlash
-│   ├── ControlPanel/        # Koordinata va sana oralig'i
-│   ├── DateSelector/        # Thumbnail bilan bulutli sanalar ro'yxati
-│   └── ResultComparison/    # Cloudy/cleaned rasm solishtirish slayderi
-├── pages/Dashboard.tsx      # Asosiy sahifa, barcha state shu yerda
+│   ├── Header/             # Wordmark and progress indicator
+│   ├── MapView/            # Leaflet map and point selection
+│   ├── ControlPanel/       # Coordinates and date range
+│   ├── DateSelector/       # Cloudy-image selection with thumbnails
+│   └── ResultComparison/   # Cloudy and cleaned image comparison
+├── pages/Dashboard.tsx     # Main page and application state
 └── utils/date.ts
 ```
 
-## Ish oqimi
+## Workflow
 
-1. Foydalanuvchi xaritada nuqta bosadi (yoki lon/lat kiritadi) va sana oralig'ini tanlaydi
-2. "Qidirish" — `/api/search` chaqiriladi, natijada thumbnail + cloud % bilan sanalar ro'yxati chiqadi
-3. Foydalanuvchi bitta sanani tanlaydi — `/api/analyze` shu sanaga toraytirilgan oraliq bilan chaqiriladi
-4. Natija: cloudy va cleaned rasmlar drag-slider orqali solishtiriladi
+1. Select a point on the map or enter coordinates, then choose a date range.
+2. `/api/search` returns candidate acquisition dates with thumbnails and cloud coverage.
+3. Select an acquisition date to call `/api/analyze` for that date.
+4. Compare the cloudy and cleaned images with the drag slider.

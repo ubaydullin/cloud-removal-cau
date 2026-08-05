@@ -44,8 +44,8 @@ export function ControlPanel({
   return (
     <div className="control-panel">
       <section className="control-panel__section">
-        <h2 className="control-panel__title">Koordinata</h2>
-        <p className="control-panel__hint">Xaritaga bosing yoki qo'lda kiriting</p>
+        <h2 className="control-panel__title">Coordinates</h2>
+        <p className="control-panel__hint">Click the map or enter coordinates manually</p>
         <div className="control-panel__coords">
           <label className="control-panel__field">
             <span>Lon</span>
@@ -73,10 +73,10 @@ export function ControlPanel({
       </section>
 
       <section className="control-panel__section">
-        <h2 className="control-panel__title">Sana oralig'i</h2>
+        <h2 className="control-panel__title">Date Range</h2>
         <div className="control-panel__dates">
           <label className="control-panel__field">
-            <span>Boshlanish</span>
+            <span>Start Date</span>
             <input
               type="date"
               value={startDate}
@@ -84,7 +84,7 @@ export function ControlPanel({
             />
           </label>
           <label className="control-panel__field">
-            <span>Tugash</span>
+            <span>End Date</span>
             <input
               type="date"
               value={endDate}
@@ -93,7 +93,7 @@ export function ControlPanel({
           </label>
         </div>
         {dateRangeInvalid && (
-          <p className="control-panel__error">Boshlanish sanasi tugash sanasidan keyin bo'lmasligi kerak</p>
+          <p className="control-panel__error">Start date cannot be later than end date</p>
         )}
       </section>
 
@@ -102,7 +102,7 @@ export function ControlPanel({
         onClick={onSearch}
         disabled={!point || loading || Boolean(dateRangeInvalid)}
       >
-        {loading ? 'Qidirilmoqda…' : 'Bulutli tasvirlarni qidirish'}
+        {loading ? 'Searching…' : 'Find Cloudy Images'}
       </button>
     </div>
   );

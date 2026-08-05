@@ -13,7 +13,7 @@ function toDataUrl(base64: string): string {
 }
 
 export function ResultComparison({ result, loading, error }: ResultComparisonProps) {
-  const [sliderPos, setSliderPos] = useState(50); // %
+  const [sliderPos, setSliderPos] = useState(50);
   const containerRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
 
@@ -46,7 +46,7 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
         <div className="result-comparison__scan-frame">
           <span className="result-comparison__scan-line" />
         </div>
-        <p>Model bulutni olib tashlamoqda…</p>
+        <p>Removing clouds…</p>
       </div>
     );
   }
@@ -62,7 +62,7 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
   if (!result) {
     return (
       <div className="result-comparison result-comparison--empty">
-        <p>Natijani ko'rish uchun chapdan bulutli tasvirni tanlang</p>
+        <p>Select a cloudy image from the left to view results</p>
       </div>
     );
   }
@@ -80,13 +80,13 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
         <img
           className="result-comparison__img result-comparison__img--base"
           src={toDataUrl(result.cleaned_img)}
-          alt="Bulutdan tozalangan tasvir"
+          alt="Cloud-removed image"
           draggable={false}
         />
         <img
           className="result-comparison__img result-comparison__img--base"
           src={toDataUrl(result.cloudy_img)}
-          alt="Original bulutli tasvir"
+          alt="Original cloudy image"
           draggable={false}
           style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
         />
@@ -95,8 +95,8 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
           <span className="result-comparison__handle-grip" />
         </div>
 
-        <span className="result-comparison__tag result-comparison__tag--left">Bulutli</span>
-        <span className="result-comparison__tag result-comparison__tag--right">Tozalangan</span>
+        <span className="result-comparison__tag result-comparison__tag--left">Cloudy</span>
+        <span className="result-comparison__tag result-comparison__tag--right">Cloud-removed</span>
       </div>
 
       <div className="result-comparison__references">
@@ -105,7 +105,7 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
           <figcaption>
             <strong>SAR — VV/VH grayscale</strong>
             <span>
-              Model inputi · {result.metadata.s1_date} · {result.metadata.s1_days_gap} kun farq
+              Model input · {result.metadata.s1_date} · {result.metadata.s1_days_gap}-day gap
             </span>
             <span>
               Sentinel-{result.metadata.s1_platform} · {result.metadata.s1_orbit_pass}
@@ -113,11 +113,11 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
           </figcaption>
         </figure>
         <figure>
-          <img src={toDataUrl(result.ground_truth_img)} alt="Bulutsiz Sentinel-2 reference" />
+          <img src={toDataUrl(result.ground_truth_img)} alt="Low-cloud Sentinel-2 reference" />
           <figcaption>
-            <strong>Bulutsiz reference (GT proxy)</strong>
+            <strong>Low-cloud reference (GT proxy)</strong>
             <span>
-              {result.metadata.reference_date} · {result.metadata.reference_cloud_percent}% bulut
+              {result.metadata.reference_date} · {result.metadata.reference_cloud_percent}% cloud
             </span>
           </figcaption>
         </figure>
@@ -125,11 +125,11 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
 
       <dl className="result-comparison__meta">
         <div>
-          <dt>S2 sana</dt>
+          <dt>S2 Date</dt>
           <dd>{result.metadata.s2_date}</dd>
         </div>
         <div>
-          <dt>S1 sana</dt>
+          <dt>S1 Date</dt>
           <dd>{result.metadata.s1_date}</dd>
         </div>
         <div>
@@ -137,7 +137,7 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
           <dd>{result.metadata.cloud_percent}%</dd>
         </div>
         <div>
-          <dt>Koordinata</dt>
+          <dt>Coordinates</dt>
           <dd>
             {result.metadata.location.lat.toFixed(4)}, {result.metadata.location.lon.toFixed(4)}
           </dd>

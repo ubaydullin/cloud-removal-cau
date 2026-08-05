@@ -1,13 +1,11 @@
-// Backend (FastAPI) bilan bir xil shaklda — schemas/requests.py ga mos
-
 export interface LocationPoint {
   lon: number;
   lat: number;
 }
 
 export interface SearchParams extends LocationPoint {
-  start_date: string; // YYYY-MM-DD
-  end_date: string;   // YYYY-MM-DD
+  start_date: string;
+  end_date: string;
 }
 
 export interface CandidateImage {
@@ -38,10 +36,11 @@ export interface AnalyzeMetadata {
 
 export interface AnalyzeResponse {
   status: string;
-  cloudy_img: string;   // base64 PNG (data yo'q — prefiksiz)
-  cleaned_img: string;  // base64 PNG
-  sar_img: string;      // base64 PNG (Sentinel-1 VV/VH)
-  ground_truth_img: string; // base64 PNG (low-cloud S2 reference)
+  // Base64 PNG values without a data-URL prefix.
+  cloudy_img: string;
+  cleaned_img: string;
+  sar_img: string;
+  ground_truth_img: string;
   metadata: AnalyzeMetadata;
 }
 

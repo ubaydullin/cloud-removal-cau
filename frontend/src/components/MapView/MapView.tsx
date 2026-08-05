@@ -8,7 +8,7 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import type { LocationPoint } from '../../types';
 import './MapView.css';
 
-// Leaflet + Vite bundling uchun standart marker ikonkasini qo'lda ulash
+// Required for Leaflet markers with Vite bundling.
 const defaultIcon = L.icon({
   iconUrl: markerIcon,
   iconRetinaUrl: markerIcon2x,
@@ -17,7 +17,6 @@ const defaultIcon = L.icon({
   iconAnchor: [12, 41],
 });
 
-// Backend tomonda AOI nuqta atrofida 640m buffer olinadi (services/gee_service.py -> _get_region)
 const AOI_RADIUS_METERS = 640;
 
 const TASHKENT_CENTER: LatLngExpression = [41.3111, 69.2797];
@@ -82,7 +81,7 @@ export function MapView({ point, onPick }: MapViewProps) {
       {!point && (
         <div className="map-view__hint">
           <span className="map-view__hint-dot" />
-          Tahlil qilinadigan hududni tanlash uchun xaritaga bosing
+          Click the map to select an area for analysis
         </div>
       )}
     </div>

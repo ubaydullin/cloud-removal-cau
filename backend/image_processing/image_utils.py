@@ -7,15 +7,14 @@ S2_RGB_REFLECTANCE_MAX = 0.3
 
 
 def to_rgb(arr_13band: np.ndarray) -> np.ndarray:
-    r = arr_13band[3] # this one is red B4
-    g = arr_13band[2] # this one is green B3
-    b = arr_13band[1] # this one is blue B2
+    # Sentinel-2 RGB uses B4, B3, B2.
+    r = arr_13band[3]
+    g = arr_13band[2]
+    b = arr_13band[1]
 
     rgb = np.stack([r, g, b], axis=-1).astype(np.float32)
 
-    # Sentinel-2 inputs are already normalized to reflectance. A fixed
-    # clear-sky ceiling keeps cloudy, cleaned, and reference RGB panels
-    # directly comparable instead of stretching each image independently.
+    # Keep cloudy, cleaned, and reference panels comparable.
     rgb = np.clip(rgb / S2_RGB_REFLECTANCE_MAX, 0, 1)
     rgb = np.power(np.clip(rgb, 0, 1), 0.5)
 
@@ -25,13 +24,10 @@ def to_rgb(arr_13band: np.ndarray) -> np.ndarray:
 def to_sar_rgb(arr_2band: np.ndarray) -> np.ndarray:
     """Render normalized Sentinel-1 VV/VH channels as a grayscale image."""
     vv, vh = arr_2band
-    # VV usually carries the clearest structural information; VH adds useful
-    # vegetation/roughness detail. This blend is display-only: the model still
-    # receives both original channels independently.
+    # Display-only VV/VH blend; model inputs retain both channels.
     intensity = (0.75 * vv + 0.25 * vh).astype(np.float32)
 
-    # A percentile stretch prevents a few strong radar returns from making the
-    # rest of the SAR image look black.
+    # Limit the effect of strong radar returns.
     low = np.percentile(intensity, 2)
     high = np.percentile(intensity, 98)
     intensity = (intensity - low) / (high - low + 1e-8)

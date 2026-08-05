@@ -43,7 +43,7 @@ def _extract_state_dict(checkpoint: object) -> Mapping[str, torch.Tensor]:
             "Expected string parameter names mapped to tensors."
         )
 
-    # DataParallel and torch.compile commonly add these prefixes.
+    # Checkpoints from DataParallel and torch.compile add these prefixes.
     state_dict = dict(checkpoint)
     for prefix in ("module.", "_orig_mod."):
         if state_dict and all(key.startswith(prefix) for key in state_dict):
@@ -63,8 +63,7 @@ def _load_model_weights() -> None:
             weights_only=True,
         )
         state_dict = _extract_state_dict(checkpoint)
-        # Strict loading is intentional: a partly loaded model must never serve
-        # predictions with random weights.
+        # Prevent serving predictions with partially loaded weights.
         _model.load_state_dict(state_dict, strict=True)
     except Exception as exc:
         raise RuntimeError(

@@ -1,5 +1,5 @@
 :root {
-  /* --- Rang: chuqur kosmik fon + SAR/optik kontrast --- */
+  /* Colors */
   --bg: #0a0e13;
   --bg-elevated: #0d1218;
   --surface: #121820;
@@ -22,7 +22,7 @@
   --accent-red: #e15554;
   --accent-green: #5fbf7a;
 
-  /* --- Tipografiya --- */
+  /* Typography */
   --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
@@ -34,7 +34,7 @@
   --fs-lg: 1.375rem;
   --fs-xl: 1.875rem;
 
-  /* --- Bo'shliq --- */
+  /* Spacing */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
