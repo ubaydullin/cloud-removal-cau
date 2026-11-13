@@ -2,19 +2,14 @@ import { useCallback } from 'react';
 import { MapContainer, TileLayer, Marker, Circle, useMapEvents } from 'react-leaflet';
 import type { LatLngExpression } from 'leaflet';
 import L from 'leaflet';
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import type { LocationPoint } from '../../types';
 import './MapView.css';
 
-// Required for Leaflet markers with Vite bundling.
-const defaultIcon = L.icon({
-  iconUrl: markerIcon,
-  iconRetinaUrl: markerIcon2x,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
+const selectedPointIcon = L.divIcon({
+  className: 'map-view__marker-shell',
+  html: '<span class="map-view__marker"><i></i></span>',
+  iconSize: [34, 34],
+  iconAnchor: [17, 17],
 });
 
 const AOI_RADIUS_METERS = 640;
@@ -63,7 +58,7 @@ export function MapView({ point, onPick }: MapViewProps) {
         <ClickHandler onPick={handlePick} />
         {point && (
           <>
-            <Marker position={[point.lat, point.lon]} icon={defaultIcon} />
+            <Marker position={[point.lat, point.lon]} icon={selectedPointIcon} />
             <Circle
               center={[point.lat, point.lon]}
               radius={AOI_RADIUS_METERS}
@@ -81,7 +76,7 @@ export function MapView({ point, onPick }: MapViewProps) {
       {!point && (
         <div className="map-view__hint">
           <span className="map-view__hint-dot" />
-          Click the map to select an area for analysis
+          Click the map to select the centre of the analysis patch
         </div>
       )}
     </div>

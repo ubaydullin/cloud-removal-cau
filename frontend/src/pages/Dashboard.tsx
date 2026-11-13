@@ -3,14 +3,20 @@ import { Header } from '../components/Header/Header';
 import type { Step } from '../components/Header/Header';
 import { MapView } from '../components/MapView/MapView';
 import { ControlPanel } from '../components/ControlPanel/ControlPanel';
+import { UploadPanel } from '../components/UploadPanel/UploadPanel';
 import { DateSelector } from '../components/DateSelector/DateSelector';
 import { ResultComparison } from '../components/ResultComparison/ResultComparison';
-import { searchCloudyImages, analyzeImage, ApiError } from '../api/client';
-import type { LocationPoint, CandidateImage, AnalyzeResponse } from '../types';
+import { searchCloudyImages, analyzeImage, analyzeUpload, ApiError } from '../api/client';
+import type { LocationPoint, CandidateImage, AnalysisResult } from '../types';
 import { addDays, todayStr, monthsAgoStr } from '../utils/date';
 import './Dashboard.css';
 
-export function Dashboard() {
+interface DashboardProps {
+  onHome: () => void;
+}
+
+export function Dashboard({ onHome }: DashboardProps) {
+  const [inputMode, setInputMode] = useState<'location' | 'upload'>('location');
   const [point, setPoint] = useState<LocationPoint | null>(null);
   const [startDate, setStartDate] = useState(monthsAgoStr(6));
   const [endDate, setEndDate] = useState(todayStr());
@@ -21,7 +27,7 @@ export function Dashboard() {
   const [hasSearched, setHasSearched] = useState(false);
 
   const [selectedCandidate, setSelectedCandidate] = useState<CandidateImage | null>(null);
-  const [result, setResult] = useState<AnalyzeResponse | null>(null);
+  const [result, setResult] = useState<AnalysisResult | null>(null);
   const [analyzeLoading, setAnalyzeLoading] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
 
@@ -70,29 +76,43 @@ export function Dashboard() {
     }
   };
 
+  const handleUpload = async (files: { combined?: File; sar?: File; s2?: File }) => {
+    setAnalyzeLoading(true);
+    setAnalyzeError(null);
+    setResult(null);
+    try {
+      setResult(await analyzeUpload(files));
+    } catch (err) {
+      setAnalyzeError(err instanceof ApiError ? err.message : 'Upload analysis failed');
+    } finally {
+      setAnalyzeLoading(false);
+    }
+  };
+
+  const switchMode = (mode: 'location' | 'upload') => {
+    setInputMode(mode);
+    setAnalyzeError(null);
+  };
+
   return (
     <div className="dashboard">
-      <Header activeStep={step} />
+      <Header activeStep={step} onHome={onHome} />
       <div className="dashboard__body">
         <aside className="dashboard__panel dashboard__panel--left">
-          <ControlPanel
-            point={point}
-            startDate={startDate}
-            endDate={endDate}
-            onStartDateChange={setStartDate}
-            onEndDateChange={setEndDate}
-            onPointChange={setPoint}
-            onSearch={handleSearch}
-            loading={searchLoading}
-          />
-          {searchError && <p className="dashboard__inline-error">{searchError}</p>}
-          <div className="dashboard__divider" />
-          <DateSelector
-            candidates={candidates}
-            selectedId={selectedCandidate?.image_id ?? null}
-            onSelect={handleSelectCandidate}
-            loading={searchLoading}
-          />
+          <div className="dashboard__mode-tabs" role="tablist" aria-label="Analysis input mode">
+            <button className={inputMode === 'location' ? 'is-active' : ''} onClick={() => switchMode('location')}>Search by location</button>
+            <button className={inputMode === 'upload' ? 'is-active' : ''} onClick={() => switchMode('upload')}>Upload my own data</button>
+          </div>
+          {inputMode === 'location' ? <>
+            <ControlPanel
+              point={point} startDate={startDate} endDate={endDate}
+              onStartDateChange={setStartDate} onEndDateChange={setEndDate}
+              onPointChange={setPoint} onSearch={handleSearch} loading={searchLoading}
+            />
+            {searchError && <p className="dashboard__inline-error">{searchError}</p>}
+            <div className="dashboard__divider" />
+            <DateSelector candidates={candidates} selectedId={selectedCandidate?.image_id ?? null} onSelect={handleSelectCandidate} loading={searchLoading} />
+          </> : <UploadPanel loading={analyzeLoading} error={analyzeError} onSubmit={handleUpload} />}
         </aside>
 
         <main className="dashboard__panel dashboard__panel--center">
@@ -100,7 +120,7 @@ export function Dashboard() {
         </main>
 
         <aside className="dashboard__panel dashboard__panel--right">
-          <ResultComparison result={result} loading={analyzeLoading} error={analyzeError} />
+          <ResultComparison result={result} loading={analyzeLoading} error={inputMode === 'location' ? analyzeError : null} />
         </aside>
       </div>
     </div>

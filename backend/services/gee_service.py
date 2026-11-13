@@ -6,11 +6,16 @@ import ee
 import numpy as np
 import requests
 from config import settings
+from services.preprocessing import (
+    S1_BANDS,
+    S2_BANDS,
+    S2_SOURCE_BANDS,
+    insert_zero_b10,
+    normalize_s2,
+    preprocess_model_input,
+)
 
 logger = logging.getLogger(__name__)
-
-S2_BANDS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B8A', 'B9', 'B10', 'B11', 'B12']
-S1_BANDS = ['VV', 'VH']
 
 def init_gee() -> None:
     credentials = ee.ServiceAccountCredentials(email=None, key_file=settings.gee_key_path)
@@ -24,7 +29,28 @@ def _get_region(lon: float, lat: float) -> ee.Geometry:
     return ee.Geometry.Point([lon, lat]).buffer(half_side).bounds()
 
 
-def _ee_to_numpy(image: ee.Image, region: ee.Geometry) -> np.ndarray:
+def _utm_epsg_from_lon_lat(lon: float, lat: float) -> str:
+    """Return the local UTM CRS used for the model patch."""
+    zone = int((lon + 180) // 6) + 1
+    hemisphere_base = 32600 if lat >= 0 else 32700
+    return f"EPSG:{hemisphere_base + zone}"
+
+
+def _reproject_s2(image: ee.Image, crs: str) -> ee.Image:
+    return image.select(S2_SOURCE_BANDS).reproject(crs=crs, scale=10)
+
+
+def _reproject_s1(image: ee.Image, crs: str) -> ee.Image:
+    return image.select(S1_BANDS).resample('bilinear').reproject(crs=crs, scale=10)
+
+
+def _ee_to_numpy(
+    image: ee.Image,
+    region: ee.Geometry,
+    *,
+    expected_bands: Optional[list[str]] = None,
+    request_name: str = "Earth Engine image",
+) -> np.ndarray:
     url = image.getDownloadURL({
         'region': region,
         'format': 'NPY',
@@ -34,20 +60,23 @@ def _ee_to_numpy(image: ee.Image, region: ee.Geometry) -> np.ndarray:
     response.raise_for_status()
 
     arr = np.load(io.BytesIO(response.content), allow_pickle=True)
+    field_names = arr.dtype.names
+    if expected_bands is not None:
+        logger.info(
+            "%s NPY field order: returned=%s; expected=%s; matches=%s",
+            request_name,
+            field_names,
+            expected_bands,
+            tuple(field_names or ()) == tuple(expected_bands),
+        )
     return np.stack([arr[name] for name in arr.dtype.names], axis=0).astype(np.float32)
 
-
-def _normalize_s2(arr: np.ndarray) -> np.ndarray:
-    return np.clip(arr, settings.s2_clip_min, settings.s2_clip_max) / settings.s2_clip_max
-
-
-def _normalize_s1(arr: np.ndarray) -> np.ndarray:
-    clipped = np.clip(arr, settings.s1_clip_min, settings.s1_clip_max)
-    return (clipped - settings.s1_clip_min) / (settings.s1_clip_max - settings.s1_clip_min)
-
-
-def _cloud_mask_percent(image: ee.Image, region: ee.Geometry) -> float:
-    """Calculate cloud coverage on the exact model ROI using a cloud mask."""
+def _cloud_probability_array(
+    image: ee.Image,
+    region: ee.Geometry,
+    crs: Optional[str] = None,
+) -> np.ndarray:
+    """Cloud probability (0-100) for the exact model ROI, shape (H, W)."""
     image_index = image.get('system:index')
     probabilities = (
         ee.ImageCollection('COPERNICUS/S2_CLOUD_PROBABILITY')
@@ -67,7 +96,16 @@ def _cloud_mask_percent(image: ee.Image, region: ee.Geometry) -> float:
         )
         logger.warning("Cloud probability unavailable; using QA60 mask")
 
-    probability_arr = _ee_to_numpy(probability, region)[0]
+    if crs is not None:
+        # S2 patch bilan bir xil piksel to'ri bo'lishi uchun
+        probability = probability.resample('bilinear').reproject(crs=crs, scale=10)
+
+    return _ee_to_numpy(probability, region)[0]
+
+
+def _cloud_mask_percent(image: ee.Image, region: ee.Geometry) -> float:
+    """Calculate cloud coverage on the exact model ROI using a cloud mask."""
+    probability_arr = _cloud_probability_array(image, region)
     cloud_mask = probability_arr >= settings.cloud_probability_threshold
     return round(float(cloud_mask.mean() * 100), 1)
 
@@ -75,6 +113,7 @@ def _cloud_mask_percent(image: ee.Image, region: ee.Geometry) -> float:
 def _find_s1_image(
     region: ee.Geometry,
     s2_date: datetime,
+    target_crs: str,
 ) -> tuple[ee.Image, datetime, dict]:
     """Find the nearest S1 acquisition, widening the date window if needed."""
     window = settings.s1_date_window
@@ -111,7 +150,7 @@ def _find_s1_image(
 
         size = s1_collection.size().getInfo()
         if size > 0:
-            s1_image = s1_collection.first().select(S1_BANDS)
+            s1_image = _reproject_s1(s1_collection.first(), target_crs)
             s1_props = s1_image.getInfo()['properties']
             s1_date  = datetime.utcfromtimestamp(s1_props['system:time_start'] / 1000)
             s1_metadata = {
@@ -146,6 +185,7 @@ def _find_s1_image(
 def _find_reference_s2(
     region: ee.Geometry,
     cloudy_date: datetime,
+    target_crs: str,
 ) -> tuple[np.ndarray, datetime, float]:
     """Find a low-cloud S2 image near the cloudy acquisition as a GT proxy."""
     window = settings.reference_date_window
@@ -153,7 +193,7 @@ def _find_reference_s2(
     # Earth Engine filterDate excludes the end date.
     end = (cloudy_date + timedelta(days=window + 1)).strftime('%Y-%m-%d')
     collection = (
-        ee.ImageCollection('COPERNICUS/S2_HARMONIZED')
+        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
           .filterBounds(region)
           .filterDate(start, end)
           .sort('CLOUDY_PIXEL_PERCENTAGE', True)
@@ -168,7 +208,8 @@ def _find_reference_s2(
     props = image.getInfo()['properties']
     reference_date = datetime.utcfromtimestamp(props['system:time_start'] / 1000)
     cloud_percent = _cloud_mask_percent(image, region)
-    reference = _normalize_s2(_ee_to_numpy(image.select(S2_BANDS), region))
+    reference_raw_12 = _ee_to_numpy(_reproject_s2(image, target_crs), region)
+    reference = normalize_s2(insert_zero_b10(reference_raw_12))
     logger.info(
         "Reference S2: %s (%s%% cloud)",
         reference_date.strftime('%Y-%m-%d'),
@@ -217,7 +258,7 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
     region = _get_region(lon, lat)
 
     collection = (
-        ee.ImageCollection('COPERNICUS/S2_HARMONIZED')
+        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
         .filterBounds(region)
         .filterDate(start_date, end_date)
         # Random sampling avoids returning only the cloudiest scenes.
@@ -247,17 +288,17 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
     logger.info(f"Found {len(candidates)} candidates for lon={lon}, lat={lat}")
     return candidates
 
-
 def load_best_pair(
     lon: float,
     lat: float,
     start_date: str,
     end_date: str,
-) -> tuple[np.ndarray, np.ndarray, dict]:
+) -> tuple[np.ndarray, np.ndarray, dict, np.ndarray]:
     region = _get_region(lon, lat)
+    target_crs = _utm_epsg_from_lon_lat(lon, lat)
 
     s2_collection = (
-        ee.ImageCollection('COPERNICUS/S2_HARMONIZED')
+        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
           .filterBounds(region)
           .filterDate(start_date, end_date)
           .sort('CLOUDY_PIXEL_PERCENTAGE', False)
@@ -269,25 +310,41 @@ def load_best_pair(
         )
 
     s2_source = ee.Image(s2_collection.first())
-    s2_image = s2_source.select(S2_BANDS)
+    s2_image = _reproject_s2(s2_source, target_crs)
 
     s2_props      = s2_image.getInfo()['properties']
     s2_date       = datetime.utcfromtimestamp(s2_props['system:time_start'] / 1000)
     cloud_percent = _cloud_mask_percent(s2_source, region)
 
+    cloud_prob = _cloud_probability_array(s2_source, region, target_crs)
+    cloud_mask = (cloud_prob >= settings.cloud_probability_threshold).astype(np.float32)
+
+
+
     logger.info(f"Best S2: {s2_date.strftime('%Y-%m-%d')} ({cloud_percent}% cloud)")
 
-    s1_image, s1_date, s1_metadata = _find_s1_image(region, s2_date)
+    s1_image, s1_date, s1_metadata = _find_s1_image(region, s2_date, target_crs)
 
     logger.info(f"Matched S1: {s1_date.strftime('%Y-%m-%d')}")
 
-    s2_arr   = _normalize_s2(_ee_to_numpy(s2_image, region))
-    s1_arr   = _normalize_s1(_ee_to_numpy(s1_image, region))
-    reference_arr, reference_date, reference_cloud = _find_reference_s2(
-        region, s2_date
+    s2_raw_12 = _ee_to_numpy(
+        s2_image,
+        region,
+        expected_bands=S2_SOURCE_BANDS,
+        request_name="S2 model-input request",
     )
-
-    combined = np.concatenate([s1_arr, s2_arr], axis=0)
+    s2_raw = insert_zero_b10(s2_raw_12)
+    logger.info("S2 B10 fallback: inserted constant zero band at channel index 10")
+    s1_raw = _ee_to_numpy(
+        s1_image,
+        region,
+        expected_bands=S1_BANDS,
+        request_name="S1 model-input request",
+    )
+    combined, _diagnostics = preprocess_model_input(s1_raw, s2_raw)
+    reference_arr, reference_date, reference_cloud = _find_reference_s2(
+        region, s2_date, target_crs
+    )
 
     metadata = {
         's2_date':       s2_date.strftime('%Y-%m-%d'),
@@ -297,7 +354,8 @@ def load_best_pair(
         'reference_date': reference_date.strftime('%Y-%m-%d'),
         'reference_cloud_percent': reference_cloud,
         'cloud_probability_threshold': settings.cloud_probability_threshold,
+        'target_crs': target_crs,
         'location':      {'lon': lon, 'lat': lat}
     }
 
-    return combined, reference_arr, metadata
+    return combined, reference_arr, metadata, cloud_mask

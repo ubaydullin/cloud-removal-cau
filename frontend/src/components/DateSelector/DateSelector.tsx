@@ -12,7 +12,7 @@ interface DateSelectorProps {
 function ThumbnailPlaceholder() {
   return (
     <div className="date-card__thumb date-card__thumb--placeholder">
-      <span>No preview</span>
+      <span>Preview unavailable</span>
     </div>
   );
 }
@@ -22,7 +22,7 @@ export function DateSelector({ candidates, selectedId, onSelect, loading }: Date
     return (
       <div className="date-selector date-selector--empty">
         <span className="date-selector__scan" />
-        <p>Searching GEE for imagery…</p>
+        <p>Searching Sentinel-2 imagery…</p>
       </div>
     );
   }
@@ -30,7 +30,7 @@ export function DateSelector({ candidates, selectedId, onSelect, loading }: Date
   if (candidates.length === 0) {
     return (
       <div className="date-selector date-selector--empty">
-        <p>No results yet. Select an area and date range, then search.</p>
+        <p>Select a point and date range to search Sentinel-2 imagery.</p>
       </div>
     );
   }
@@ -38,7 +38,7 @@ export function DateSelector({ candidates, selectedId, onSelect, loading }: Date
   return (
     <div className="date-selector">
       <p className="date-selector__count">
-        {candidates.length} images found, sorted by cloud coverage
+        {candidates.length} Sentinel-2 image{candidates.length === 1 ? '' : 's'} found · sorted by patch cloud coverage
       </p>
       <div className="date-selector__grid">
         {candidates.map((c) => {
@@ -51,14 +51,14 @@ export function DateSelector({ candidates, selectedId, onSelect, loading }: Date
               onClick={() => onSelect(c)}
             >
               {c.thumbnail_url ? (
-                <img className="date-card__thumb" src={c.thumbnail_url} alt={`${c.date} image`} loading="lazy" />
+                <img className="date-card__thumb" src={c.thumbnail_url} alt={`Sentinel-2 preview from ${c.date}`} loading="lazy" />
               ) : (
                 <ThumbnailPlaceholder />
               )}
               <div className="date-card__meta">
                 <span className="date-card__date">{c.date}</span>
                 <span className={`date-card__badge date-card__badge--${severity}`}>
-                  {c.cloud_percent.toFixed(1)}% cloud
+                  {c.cloud_percent.toFixed(1)}% cloud in patch
                 </span>
               </div>
             </button>

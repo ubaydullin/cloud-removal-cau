@@ -1,9 +1,9 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
-import type { AnalyzeResponse } from '../../types';
+import type { AnalysisResult, UploadAnalyzeResponse } from '../../types';
 import './ResultComparison.css';
 
 interface ResultComparisonProps {
-  result: AnalyzeResponse | null;
+  result: AnalysisResult | null;
   loading: boolean;
   error: string | null;
 }
@@ -14,6 +14,7 @@ function toDataUrl(base64: string): string {
 
 export function ResultComparison({ result, loading, error }: ResultComparisonProps) {
   const [sliderPos, setSliderPos] = useState(50);
+  const [warningsDismissed, setWarningsDismissed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
 
@@ -40,13 +41,15 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
     };
   }, [updateFromClientX]);
 
+  useEffect(() => setWarningsDismissed(false), [result]);
+
   if (loading) {
     return (
       <div className="result-comparison result-comparison--empty">
         <div className="result-comparison__scan-frame">
           <span className="result-comparison__scan-line" />
         </div>
-        <p>Removing clouds…</p>
+        <p>Running cloud-removal inference…</p>
       </div>
     );
   }
@@ -62,13 +65,23 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
   if (!result) {
     return (
       <div className="result-comparison result-comparison--empty">
-        <p>Select a cloudy image from the left to view results</p>
+        <p>Select a Sentinel-2 image to compare the model output.</p>
       </div>
     );
   }
 
+  const isUpload = result.ground_truth_img === null;
+  const upload = isUpload ? result as UploadAnalyzeResponse : null;
+  const warnings = upload?.metadata.warnings ?? [];
+
   return (
     <div className="result-comparison">
+      {warnings.length > 0 && !warningsDismissed && (
+        <div className="result-comparison__warning" role="alert">
+          <span>{warnings.join(' ')}</span>
+          <button type="button" onClick={() => setWarningsDismissed(true)} aria-label="Dismiss warnings">×</button>
+        </div>
+      )}
       <div
         className="result-comparison__frame"
         ref={containerRef}
@@ -80,13 +93,13 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
         <img
           className="result-comparison__img result-comparison__img--base"
           src={toDataUrl(result.cleaned_img)}
-          alt="Cloud-removed image"
+          alt="Cloud-removal model output"
           draggable={false}
         />
         <img
           className="result-comparison__img result-comparison__img--base"
           src={toDataUrl(result.cloudy_img)}
-          alt="Original cloudy image"
+          alt="Original Sentinel-2 image"
           draggable={false}
           style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
         />
@@ -95,54 +108,59 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
           <span className="result-comparison__handle-grip" />
         </div>
 
-        <span className="result-comparison__tag result-comparison__tag--left">Cloudy</span>
-        <span className="result-comparison__tag result-comparison__tag--right">Cloud-removed</span>
+        <span className="result-comparison__tag result-comparison__tag--left">Sentinel-2 input</span>
+        <span className="result-comparison__tag result-comparison__tag--right">Model output</span>
       </div>
 
-      <div className="result-comparison__references">
+      <div className={`result-comparison__references${isUpload ? ' result-comparison__references--upload' : ''}`}>
         <figure>
-          <img src={toDataUrl(result.sar_img)} alt="Sentinel-1 SAR VV/VH" />
+          <img src={toDataUrl(result.sar_img)} alt="Sentinel-1 VV/VH SAR visualization" />
           <figcaption>
-            <strong>SAR — VV/VH grayscale</strong>
-            <span>
-              Model input · {result.metadata.s1_date} · {result.metadata.s1_days_gap}-day gap
-            </span>
-            <span>
-              Sentinel-{result.metadata.s1_platform} · {result.metadata.s1_orbit_pass}
-            </span>
+            <strong>Sentinel-1 SAR — VV/VH visualization</strong>
+            {isUpload ? <span>Uploaded model input</span> : <>
+              <span>Model input · {result.metadata.s1_date} · {result.metadata.s1_days_gap}-day difference</span>
+              <span>Sentinel-{result.metadata.s1_platform} · {result.metadata.s1_orbit_pass}</span>
+            </>}
           </figcaption>
         </figure>
-        <figure>
-          <img src={toDataUrl(result.ground_truth_img)} alt="Low-cloud Sentinel-2 reference" />
+        {!isUpload && <figure>
+          <img src={toDataUrl(result.ground_truth_img)} alt="Low-cloud Sentinel-2 reference image" />
           <figcaption>
-            <strong>Low-cloud reference (GT proxy)</strong>
+            <strong>Lowest-cloud Sentinel-2 reference found nearby</strong>
             <span>
               {result.metadata.reference_date} · {result.metadata.reference_cloud_percent}% cloud
             </span>
           </figcaption>
-        </figure>
+        </figure>}
       </div>
 
-      <dl className="result-comparison__meta">
+      {!isUpload && <dl className="result-comparison__meta">
         <div>
-          <dt>S2 Date</dt>
+          <dt>Sentinel-2 date</dt>
           <dd>{result.metadata.s2_date}</dd>
         </div>
         <div>
-          <dt>S1 Date</dt>
+          <dt>Matched Sentinel-1 date</dt>
           <dd>{result.metadata.s1_date}</dd>
         </div>
         <div>
-          <dt>ROI cloud mask (≥{result.metadata.cloud_probability_threshold}%)</dt>
+          <dt>Patch cloud mask (≥{result.metadata.cloud_probability_threshold}%)</dt>
           <dd>{result.metadata.cloud_percent}%</dd>
         </div>
         <div>
-          <dt>Coordinates</dt>
+          <dt>Patch centre</dt>
           <dd>
             {result.metadata.location.lat.toFixed(4)}, {result.metadata.location.lon.toFixed(4)}
           </dd>
         </div>
-      </dl>
+      </dl>}
+
+      {isUpload && (
+        <details className="result-comparison__diagnostics">
+          <summary>Diagnostics <span>raw / normalized channel statistics</span></summary>
+          <pre>{JSON.stringify(upload!.metadata, null, 2)}</pre>
+        </details>
+      )}
     </div>
   );
 }

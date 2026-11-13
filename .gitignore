@@ -1,18 +1,147 @@
-# Environment files and credentials
+# ==============================================================================
+# Environment files & Secrets
+# ==============================================================================
 .env
 .env.*
+*.env
 !.env.example
 *.pem
 *.key
 *.p12
 *.pfx
+*.secret
+*.token
 
-# Local Python environment
+# Credentials & Service Accounts (GEE, Google Cloud, AWS, etc.)
+credentials/
+**/credentials/*
+!**/credentials/.gitkeep
+*service-account*.json
+*service_account*.json
+*credentials*.json
+
+# ==============================================================================
+# Deep Learning Models & Weights (>100MB breaks GitHub push)
+# ==============================================================================
+*.pth
+*.pt
+*.ckpt
+*.h5
+*.hdf5
+*.safetensors
+*.onnx
+*.bin
+*.weights
+**/weights/*
+!**/weights/.gitkeep
+checkpoints/
+**/checkpoints/
+**/output/models/
+
+# ==============================================================================
+# Datasets, Patches & Large Satellite Rasters
+# ==============================================================================
+*.tif
+*.tiff
+*.npy
+*.npz
+*.nc
+*.feather
+*.parquet
+data/
+**/data/
+dataset/
+**/dataset/
+datasets/
+**/datasets/
+patches/
+**/patches/
+pretrain_patches/
+**/pretrain_patches/
+manifest.json
+**/output/pretrain_patches/
+
+# ==============================================================================
+# Training Runs, Visualizations & Logs
+# ==============================================================================
+logs/
+**/logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+wandb/
+runs/
+**/output/visualizations/
+output/
+**/output/
+
+# ==============================================================================
+# Python Artifacts & Caches
+# ==============================================================================
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints
+
+# Virtual Environments
 .venv/
+venv/
+env/
+ENV/
 
-# IDE and OS files
-.idea/
-.DS_Store
+# ==============================================================================
+# Node & Frontend
+# ==============================================================================
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-ssr/
+*.local
 
-# Local project archive
+# Archives
+*.zip
+*.tar
+*.tar.gz
+*.rar
 frontend/cloud_removal_frontend.zip
+
+# ==============================================================================
+# IDE & Operating System Files
+# ==============================================================================
+.DS_Store
+**/.DS_Store
+Thumbs.db
+ehthumbs.db
+.idea/
+**/.idea/
+.vscode/
+**/.vscode/
+!.vscode/extensions.json
+*.swp
+*.swo
+*~

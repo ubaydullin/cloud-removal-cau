@@ -4,26 +4,26 @@ export type Step = 'locate' | 'select' | 'result';
 
 interface HeaderProps {
   activeStep: Step;
+  onHome: () => void;
 }
 
 const STEPS: { id: Step; label: string; index: string }[] = [
-  { id: 'locate', label: 'Select Area', index: '01' },
-  { id: 'select', label: 'Select Cloudy Image', index: '02' },
-  { id: 'result', label: 'Results', index: '03' },
+  { id: 'locate', label: 'Select point', index: '01' },
+  { id: 'select', label: 'Select Sentinel-2 image', index: '02' },
+  { id: 'result', label: 'Compare output', index: '03' },
 ];
 
-export function Header({ activeStep }: HeaderProps) {
+export function Header({ activeStep, onHome }: HeaderProps) {
   const activeIndex = STEPS.findIndex((s) => s.id === activeStep);
 
   return (
     <header className="app-header">
-      <div className="app-header__brand">
-        <span className="app-header__mark" aria-hidden="true" />
+      <button className="app-header__brand" type="button" onClick={onHome} aria-label="Return to overview">
+        <span className="app-header__mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M8.4 19.8c3.8 3.7 10 3.6 13.7-.3 2.5-2.6 3.2-6.3 2.1-9.5-4.1-1.4-8.8-.3-11.8 2.9-2.1 2.2-3.3 4.9-4 6.9Z" fill="currentColor" fillOpacity=".58"/><path d="M6.4 23.3c7.7 2.3 15.8-2.1 18.1-9.8.4-1.4.6-2.8.5-4.2M8.4 19.8c3.8 3.7 10 3.6 13.7-.3 2.5-2.6 3.2-6.3 2.1-9.5-4.1-1.4-8.8-.3-11.8 2.9-2.1 2.2-3.3 4.9-4 6.9Z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/><path d="m23.5 5 .4 1.2 1.2.4-1.2.4-.4 1.2-.4-1.2-1.2-.4 1.2-.4.4-1.2Z" fill="currentColor"/></svg></span>
         <div className="app-header__title">
-          <span className="app-header__name">Uzcosmos</span>
           <span className="app-header__subtitle">Cloud Removal</span>
         </div>
-      </div>
+      </button>
 
       <ol className="app-header__steps">
         {STEPS.map((step, i) => (
@@ -40,6 +40,7 @@ export function Header({ activeStep }: HeaderProps) {
           </li>
         ))}
       </ol>
+      <button className="app-header__home" type="button" onClick={onHome}>Overview</button>
     </header>
   );
 }

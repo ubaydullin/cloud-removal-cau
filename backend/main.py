@@ -17,7 +17,10 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Server starting...")
-    init_gee()
+    try:
+        init_gee()
+    except Exception:
+        logger.exception("GEE initialization failed; upload inference remains available")
     logger.info("Server ready")
     yield
     logger.info("Server shutting down")
@@ -30,6 +33,7 @@ app = FastAPI(
         "**Core Endpoints:**\n"
         "- `POST /api/search` — Get list of cloudy images for a specific region.\n"
         "- `POST /api/analyze` — Process and remove clouds from the selected image using AI."
+        "\n- `POST /api/analyze-upload` — Process a raw uploaded SAR/S2 model tensor without GEE."
     ),
     version="1.0.0",
     lifespan=lifespan
@@ -57,3 +61,9 @@ def root():
 @app.get("/health", tags=["Health"])
 def health():
     return {"status": "ok"}
+
+
+# ── Serverni to'g'ridan-to'g'ri python main.py orqali yurgizish uchun ──
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

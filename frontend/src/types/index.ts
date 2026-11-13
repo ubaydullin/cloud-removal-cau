@@ -44,6 +44,25 @@ export interface AnalyzeResponse {
   metadata: AnalyzeMetadata;
 }
 
+export interface UploadDiagnostics {
+  input_mode: 'combined' | 'separate';
+  b10_zero_inserted: boolean;
+  warnings: string[];
+  model_input_shape: number[];
+  [key: string]: unknown;
+}
+
+export interface UploadAnalyzeResponse {
+  status: string;
+  cloudy_img: string;
+  cleaned_img: string;
+  sar_img: string;
+  ground_truth_img: null;
+  metadata: UploadDiagnostics;
+}
+
+export type AnalysisResult = AnalyzeResponse | UploadAnalyzeResponse;
+
 export type CloudSeverity = 'low' | 'medium' | 'high';
 
 export function cloudSeverity(percent: number): CloudSeverity {

@@ -1,12 +1,14 @@
 import logging
-from fastapi import APIRouter, HTTPException
+from typing import Optional
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas.cloud_removal import (
     SearchRequest, SearchResponse,
-    AnalyzeRequest, AnalyzeResponse
+    AnalyzeRequest, AnalyzeResponse, AnalyzeUploadResponse
 )
 from services.gee_service import search_cloudy_images, load_best_pair
 from services.cloud_removal_inference import run_cloud_removal
-from image_processing.image_utils      import numpy_to_base64, to_rgb
+from image_processing.image_utils import numpy_to_base64
+from services.upload_service import prepare_upload_input, read_raster_upload
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["Cloud Removal"])
@@ -31,23 +33,64 @@ async def search(req: SearchRequest):
 @router.post("/analyze", response_model=AnalyzeResponse)
 async def analyze(req: AnalyzeRequest):
     try:
-        combined, reference, metadata = load_best_pair(
+        combined, reference, metadata, cloud_mask = load_best_pair(
             lon        = req.lon,
             lat        = req.lat,
             start_date = req.start_date.isoformat(),
             end_date   = req.end_date.isoformat()
         )
-        result = run_cloud_removal(combined)
+        result = run_cloud_removal(combined, reference, cloud_mask)
 
         return {
             "status":      "success",
-            "cloudy_img":  numpy_to_base64(result['cloudy_rgb']),
-            "cleaned_img": numpy_to_base64(result['cleaned_rgb']),
-            "sar_img": numpy_to_base64(result['sar_rgb']),
-            "ground_truth_img": numpy_to_base64(to_rgb(reference)),
+            "cloudy_img":  result['cloudy_b64'],
+            "cleaned_img": result['cleaned_b64'],
+            "sar_img":     numpy_to_base64(result['sar_rgb']),
+            "ground_truth_img": result['reference_b64'],
             "metadata":    metadata
         }
 
     except Exception as e:
         logger.error(f"/analyze error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/analyze-upload", response_model=AnalyzeUploadResponse)
+async def analyze_upload(
+    combined_file: Optional[UploadFile] = File(default=None, description="15-band .npy or GeoTIFF [VV,VH,B1...B12]"),
+    sar_file: Optional[UploadFile] = File(default=None, description="2-band raw-dB SAR .npy or GeoTIFF [VV,VH]"),
+    s2_file: Optional[UploadFile] = File(default=None, description="12/13-band raw S2 .npy or GeoTIFF"),
+):
+    """Run inference from raw uploaded rasters, without fetching imagery from GEE."""
+    try:
+        supplied = [item for item in (combined_file, sar_file, s2_file) if item is not None]
+        if not supplied:
+            raise ValueError("Provide one combined_file, or both sar_file and s2_file.")
+        arrays = {}
+        for field_name, upload in (("combined", combined_file), ("sar", sar_file), ("s2", s2_file)):
+            if upload is not None:
+                payload = await upload.read()
+                if not payload:
+                    raise ValueError(f"{field_name}_file is empty.")
+                arrays[field_name] = read_raster_upload(payload, upload.filename)
+        model_input, diagnostics = prepare_upload_input(**arrays)
+    except ValueError as exc:
+        logger.warning("/analyze-upload validation error: %s", exc)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        logger.error("/analyze-upload upload-reader error: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    try:
+        result = run_cloud_removal(model_input)
+        return {
+            "status": "success",
+            "cloudy_img":  result["cloudy_b64"],
+            "cleaned_img": result["cleaned_b64"],
+            "sar_img":     numpy_to_base64(result["sar_rgb"]),
+            "ground_truth_img": None,
+            "metadata": diagnostics,
+        }
+    except Exception as exc:
+        logger.exception("/analyze-upload inference error")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc

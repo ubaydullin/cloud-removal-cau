@@ -65,21 +65,21 @@ class UNetAttention(nn.Module):
         self.att2 = AttentionGate(F_g=128,  F_l=128,  F_int=64)
         self.att1 = AttentionGate(F_g=64,   F_l=64,   F_int=32)
 
-        self.up4  = nn.ConvTranspose2d(1024, 512, kernel_size=2, stride=2)
+        # Checkpointdagi up4.weight, up4.bias nomlariga mos kelishi uchun
+        self.up4 = nn.ConvTranspose2d(1024, 512, kernel_size=2, stride=2)
         self.dec4 = ConvBlock(1024, 512)
 
-        self.up3  = nn.ConvTranspose2d(512,  256, kernel_size=2, stride=2)
-        self.dec3 = ConvBlock(512,  256)
+        self.up3 = nn.ConvTranspose2d(512, 256, kernel_size=2, stride=2)
+        self.dec3 = ConvBlock(512, 256)
 
-        self.up2  = nn.ConvTranspose2d(256,  128, kernel_size=2, stride=2)
-        self.dec2 = ConvBlock(256,  128)
+        self.up2 = nn.ConvTranspose2d(256, 128, kernel_size=2, stride=2)
+        self.dec2 = ConvBlock(256, 128)
 
-        self.up1  = nn.ConvTranspose2d(128,  64,  kernel_size=2, stride=2)
-        self.dec1 = ConvBlock(128,  64)
+        self.up1 = nn.ConvTranspose2d(128, 64, kernel_size=2, stride=2)
+        self.dec1 = ConvBlock(128, 64)
 
-        # Matches the training checkpoint's out.weight/out.bias keys.
         self.out = nn.Conv2d(64, out_ch, kernel_size=1)
-        self.sigmoid  = nn.Sigmoid()
+        self.sigmoid = nn.Sigmoid()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         e1 = self.enc1(x)

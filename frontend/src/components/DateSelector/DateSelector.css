@@ -1,5 +1,5 @@
 .date-selector {
-  padding: var(--space-5);
+  padding: 8px 18px 22px;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -12,6 +12,7 @@
   text-align: center;
   color: var(--text-tertiary);
   font-size: var(--fs-sm);
+  line-height: 1.55;
   height: 100%;
 }
 
@@ -38,13 +39,13 @@
 
 .date-selector__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: 1fr;
+  gap: 9px;
 }
 
 .date-card {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 126px 1fr;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -52,26 +53,34 @@
   cursor: pointer;
   padding: 0;
   text-align: left;
-  transition: border-color 0.15s ease, transform 0.1s ease;
+  transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease, background .2s ease;
 }
 
 .date-card:hover {
-  border-color: var(--border-strong);
-  transform: translateY(-1px);
+  border-color: rgba(93, 227, 174, .38);
+  background: var(--surface-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-panel);
 }
 
 .date-card.is-selected {
   border-color: var(--accent-cyan);
-  box-shadow: 0 0 0 1px var(--accent-cyan), 0 0 16px var(--accent-cyan-glow);
+  box-shadow: 0 0 0 1px var(--accent-cyan), 0 10px 24px var(--accent-cyan-glow);
 }
 
+.date-card:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 3px; }
+
 .date-card__thumb {
-  width: 100%;
-  aspect-ratio: 1;
+  width: 126px;
+  height: 86px;
+  aspect-ratio: auto;
   object-fit: cover;
   display: block;
   background: var(--bg-elevated);
+  transition: transform .35s cubic-bezier(.2,.75,.25,1), filter .35s ease;
 }
+
+.date-card:hover .date-card__thumb { transform: scale(1.035); filter: saturate(1.08) contrast(1.03); }
 
 .date-card__thumb--placeholder {
   display: flex;
@@ -87,19 +96,21 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  justify-content: center;
+  padding: 10px 13px;
 }
 
 .date-card__date {
   font-family: var(--font-mono);
-  font-size: var(--fs-xs);
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-secondary);
 }
 
 .date-card__badge {
   font-size: var(--fs-xs);
   font-weight: 500;
-  padding: 2px var(--space-2);
+  padding: 4px 8px;
   border-radius: 999px;
   width: fit-content;
 }

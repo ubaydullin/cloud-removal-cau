@@ -1,0 +1,17 @@
+.upload-panel { display: flex; flex-direction: column; gap: 18px; padding: 25px 20px 20px; }
+.upload-panel__section, .upload-panel__field { display: flex; flex-direction: column; gap: 7px; }
+.upload-panel__title, .upload-panel__label { margin: 0; color: var(--text-primary); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
+.upload-panel__hint, .upload-panel__help { margin: 0; color: var(--text-tertiary); font-size: var(--fs-xs); line-height: 1.55; }
+.upload-panel__switch { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); }
+.upload-panel__switch button { min-height: 35px; border: 0; border-radius: 5px; background: transparent; color: var(--text-tertiary); font: 600 var(--fs-xs) var(--font-display); cursor: pointer; }
+.upload-panel__switch button.is-active { color: #06110f; background: var(--accent-cyan); }
+.upload-panel__dropzone { min-height: 92px; display: flex; align-items: center; justify-content: center; padding: 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); color: var(--text-tertiary); font-size: var(--fs-xs); text-align: center; cursor: pointer; background: rgba(255,255,255,.012); transition: .18s ease; }
+.upload-panel__dropzone:hover, .upload-panel__dropzone--dragging { border-color: var(--accent-cyan); background: var(--accent-cyan-glow); color: var(--text-primary); }
+.upload-panel__dropzone strong { color: var(--accent-cyan); }
+.upload-panel__file-input { display: none; }
+.upload-panel__selected { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-primary); font-family: var(--font-mono); overflow: hidden; }
+.upload-panel__selected span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-panel__selected button { flex: 0 0 auto; border: 0; color: var(--accent-red); background: transparent; font-size: var(--fs-xs); cursor: pointer; }
+.upload-panel__error { margin: 0; padding: 10px; border: 1px solid rgba(225,85,84,.35); border-radius: var(--radius-sm); background: rgba(225,85,84,.1); color: var(--accent-red); font-size: var(--fs-xs); line-height: 1.45; }
+.upload-panel__submit { min-height: 54px; border: 1px solid rgba(93,227,174,.35); border-radius: var(--radius-md); background: linear-gradient(100deg,#2bba80,#14936a); color: #06110f; font: 600 var(--fs-base) var(--font-display); cursor: pointer; }
+.upload-panel__submit:disabled { background: var(--surface-elevated); border-color: var(--border); color: var(--text-tertiary); cursor: not-allowed; }

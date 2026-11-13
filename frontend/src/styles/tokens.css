@@ -1,26 +1,27 @@
 :root {
   /* Colors */
-  --bg: #0a0e13;
-  --bg-elevated: #0d1218;
-  --surface: #121820;
-  --surface-hover: #16202a;
-  --surface-elevated: #1a232e;
-  --border: #212c38;
-  --border-strong: #2c3a48;
+  --bg: #080b0d;
+  --bg-elevated: #0d1215;
+  --surface: #12191b;
+  --surface-hover: #172124;
+  --surface-elevated: #1a2527;
+  --border: #202b2c;
+  --border-strong: #344342;
 
-  --text-primary: #eaf1f5;
-  --text-secondary: #8194a3;
-  --text-tertiary: #566472;
+  --text-primary: #edf3ef;
+  --text-secondary: #9aa9a4;
+  --text-tertiary: #6e7d78;
 
-  --accent-cyan: #3fd6c0;
-  --accent-cyan-dim: #2a9c8c;
-  --accent-cyan-glow: rgba(63, 214, 192, 0.18);
+  --accent-cyan: #5de3ae;
+  --accent-cyan-dim: #269b70;
+  --accent-cyan-glow: rgba(93, 227, 174, 0.16);
+  --accent: #5de3ae;
 
-  --accent-amber: #f2a65a;
-  --accent-amber-dim: #c9853f;
+  --accent-amber: #eab867;
+  --accent-amber-dim: #b98037;
 
-  --accent-red: #e15554;
-  --accent-green: #5fbf7a;
+  --accent-red: #ef7472;
+  --accent-green: #5de3ae;
 
   /* Typography */
   --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
@@ -43,13 +44,13 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
   --radius-lg: 16px;
 
-  --shadow-panel: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-panel: 0 14px 38px rgba(0, 0, 0, 0.28);
 
-  --header-height: 60px;
+  --header-height: 68px;
 }
 
 * {

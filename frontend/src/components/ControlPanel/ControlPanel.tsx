@@ -44,8 +44,10 @@ export function ControlPanel({
   return (
     <div className="control-panel">
       <section className="control-panel__section">
-        <h2 className="control-panel__title">Coordinates</h2>
-        <p className="control-panel__hint">Click the map or enter coordinates manually</p>
+        <h2 className="control-panel__title">Point coordinates</h2>
+        <p className="control-panel__hint">
+          Select a point on the map or enter longitude and latitude. The service creates a patch around this point.
+        </p>
         <div className="control-panel__coords">
           <label className="control-panel__field">
             <span>Lon</span>
@@ -55,7 +57,6 @@ export function ControlPanel({
               value={lonInput}
               onChange={(e) => setLonInput(e.target.value)}
               onBlur={applyCoords}
-              placeholder="69.240"
             />
           </label>
           <label className="control-panel__field">
@@ -66,17 +67,16 @@ export function ControlPanel({
               value={latInput}
               onChange={(e) => setLatInput(e.target.value)}
               onBlur={applyCoords}
-              placeholder="41.300"
             />
           </label>
         </div>
       </section>
 
       <section className="control-panel__section">
-        <h2 className="control-panel__title">Date Range</h2>
+        <h2 className="control-panel__title">Sentinel-2 date range</h2>
         <div className="control-panel__dates">
           <label className="control-panel__field">
-            <span>Start Date</span>
+            <span>Start date</span>
             <input
               type="date"
               value={startDate}
@@ -84,7 +84,7 @@ export function ControlPanel({
             />
           </label>
           <label className="control-panel__field">
-            <span>End Date</span>
+            <span>End date</span>
             <input
               type="date"
               value={endDate}
@@ -93,7 +93,7 @@ export function ControlPanel({
           </label>
         </div>
         {dateRangeInvalid && (
-          <p className="control-panel__error">Start date cannot be later than end date</p>
+          <p className="control-panel__error">The start date must not be after the end date.</p>
         )}
       </section>
 
@@ -102,7 +102,7 @@ export function ControlPanel({
         onClick={onSearch}
         disabled={!point || loading || Boolean(dateRangeInvalid)}
       >
-        {loading ? 'Searching…' : 'Find Cloudy Images'}
+        {loading ? 'Searching…' : 'Find Sentinel-2 images'}
       </button>
     </div>
   );
