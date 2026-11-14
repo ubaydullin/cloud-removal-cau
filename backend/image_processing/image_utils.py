@@ -6,21 +6,20 @@ import io
 
 def to_rgb(arr_13band: np.ndarray) -> np.ndarray:
     """Render B4/B3/B2 using fixed Sentinel-2 scaling for sharp visual clarity."""
-    # B4 (Red), B3 (Green), B2 (Blue) lentalarini tanlaymiz
+    # Extract B4 (Red), B3 (Green), B2 (Blue)
     rgb = np.stack(
         [arr_13band[3], arr_13band[2], arr_13band[1]], axis=-1
     ).astype(np.float32)
 
-    # Agar massiv [0, 1] oralig'ida bo'lsa (model output), uni Sentinel-2 diapazoniga [0, 10000] o'tkazamiz
+    # Convert normalized [0, 1] range to Sentinel-2 reflectance [0, 10000]
     if rgb.max() <= 1.0:
         rgb = rgb * 10000.0
 
-    # Sentinel-2 optik rasmlari uchun optimal vizual diapazon (0 - 3000 yorug'lik chegarasi)
-    # Bu qirralarning tiniq chiqishini ta'minlaydi va xiralikni yo'qotadi
+    # Scale optical reflectance to [0, 3000] display range
     vmin, vmax = 0.0, 3000.0
     rgb = np.clip((rgb - vmin) / (vmax - vmin), 0, 1)
 
-    # Gamma korreksiya (ranglarni boy va aniq qilish uchun)
+    # Apply gamma correction for balanced contrast
     rgb = np.power(rgb, 0.45)
 
     return (rgb * 255).astype(np.uint8)

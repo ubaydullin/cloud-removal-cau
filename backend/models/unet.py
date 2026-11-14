@@ -65,7 +65,7 @@ class UNetAttention(nn.Module):
         self.att2 = AttentionGate(F_g=128,  F_l=128,  F_int=64)
         self.att1 = AttentionGate(F_g=64,   F_l=64,   F_int=32)
 
-        # Checkpointdagi up4.weight, up4.bias nomlariga mos kelishi uchun
+        # Upsampling layers matching checkpoint naming convention
         self.up4 = nn.ConvTranspose2d(1024, 512, kernel_size=2, stride=2)
         self.dec4 = ConvBlock(1024, 512)
 

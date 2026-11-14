@@ -97,7 +97,7 @@ def _cloud_probability_array(
         logger.warning("Cloud probability unavailable; using QA60 mask")
 
     if crs is not None:
-        # S2 patch bilan bir xil piksel to'ri bo'lishi uchun
+        # Match pixel grid to target CRS and resolution
         probability = probability.resample('bilinear').reproject(crs=crs, scale=10)
 
     return _ee_to_numpy(probability, region)[0]

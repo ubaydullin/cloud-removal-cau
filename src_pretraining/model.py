@@ -1,14 +1,3 @@
-"""
-model.py - Attention U-Net Modeli (Pretraining va Fine-tuning 100% mos)
-
-Arxitektura:
-- 15 ta Kirish kanali: 2 SAR (VV, VH) + 13 Sentinel-2 optik bandlar
-- 13 ta Chiqish kanali: 13 Sentinel-2 tiklangan toza optik bandlar
-- Attention Gates: Qor va bulut orasidagi kontrastni chuqur ajratadi
-- Bilinear Resize-Conv (nn.Upsample + nn.Conv2d): Checkerboard artifactlarini yo'qotadi
-- Layer nomlari src_fine_tuning/model.py bilan 100% bir xil (to'g'ridan-to'g'ri transfer bo'ladi)
-"""
-
 import os
 import torch
 import torch.nn as nn
@@ -139,29 +128,25 @@ class UNetAttention(nn.Module):
 
 
 def build_model(in_ch=IN_CHANNELS, out_ch=OUT_CHANNELS, target_device=device):
-    """Modelni yaratish va qurilmaga yuklash."""
+    """Instantiate UNetAttention model on target device."""
     net = UNetAttention(in_ch=in_ch, out_ch=out_ch).to(target_device)
     total_params = sum(p.numel() for p in net.parameters())
     trainable_params = sum(p.numel() for p in net.parameters() if p.requires_grad)
-    print(f"[*] UNetAttention yaratildi | Jami parametrlar: {total_params / 1e6:.2f}M | Trainable: {trainable_params / 1e6:.2f}M")
+    print(f"[*] UNetAttention initialized | Total params: {total_params / 1e6:.2f}M | Trainable: {trainable_params / 1e6:.2f}M")
     return net
 
 
 def save_pretrained_weights(model, save_path):
-    """
-    Faqat model state_dict'ni saqlaydi (Fine-tuning uchun 100% mos formatda).
-    """
+    """Save model state_dict for fine-tuning transfer."""
     os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
     torch.save(model.state_dict(), save_path)
-    print(f"[✓] Pretrained vaznlar muvaffaqiyatli saqlandi: {save_path}")
+    print(f"[✓] Model weights saved: {save_path}")
 
 
 def load_pretrained_weights(model, load_path, target_device=device):
-    """
-    Saqlangan vaznlarni tekshirib, xavfsiz yuklaydi.
-    """
+    """Load matching weights from checkpoint into model."""
     if not os.path.exists(load_path):
-        raise FileNotFoundError(f"Vazn fayli topilmadi: {load_path}")
+        raise FileNotFoundError(f"Weight file not found: {load_path}")
     
     state = torch.load(load_path, map_location=target_device, weights_only=True)
     if 'model_state' in state:
@@ -173,11 +158,11 @@ def load_pretrained_weights(model, load_path, target_device=device):
     unexpected = [k for k in state if k not in model_state]
     
     model.load_state_dict(matched, strict=False)
-    print(f"[*] Yuklangan qatlamlar: {len(matched)}/{len(model_state)}")
+    print(f"[*] Loaded layers: {len(matched)}/{len(model_state)}")
     if missing:
-        print(f"[!] Yuklanmagan qatlamlar: {len(missing)} ta")
+        print(f"[!] Unmatched layers: {len(missing)}")
     if unexpected:
-        print(f"[!] Mos kelmagan qatlamlar: {len(unexpected)} ta")
+        print(f"[!] Unexpected layers: {len(unexpected)}")
     return model
 
 
@@ -185,4 +170,4 @@ if __name__ == "__main__":
     m = build_model()
     dummy = torch.randn(2, IN_CHANNELS, 256, 256).to(device)
     out = m(dummy)
-    print(f"Test forward muvaffaqiyatli! Kirish: {dummy.shape} -> Chiqish: {out.shape}")
+    print(f"Test forward passed: Input {dummy.shape} -> Output {out.shape}")

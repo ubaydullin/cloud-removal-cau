@@ -1,23 +1,4 @@
-"""
-generate_patches.py (tuzatilgan versiya)
-
-Asosiy o'zgarishlar:
-  * Takroriy fayllar (gap30d va h.k.) jimgina ustiga yozilmaydi, aniq xabar beriladi
-  * Cloudy / cloudless / cloudmask o'lchami (H, W), band soni va georeference tekshiriladi
-  * Cloudmask masshtabi (0-1, 0-100, 0-255) avtomatik aniqlanadi
-  * Nodata: NaN, src.nodata va "barcha bandlar 0" piksellari yaroqsiz hisoblanadi
-  * Chekkadagi patchlar ham olinadi (overlap bilan)
-  * Xato bo'lsa, shu cell'ning saqlanmagan patchlari tozalanadi (keyingi cell'ga o'tmaydi)
-  * Batch fayllar atomik yoziladi (yarim yozilgan juftliklar qolmaydi)
-  * manifest.json har batch'dan keyin yoziladi
-  * Qayta ishga tushirishda eski batch'lar ustiga yozilmaydi (--clean yoki davom ettirish)
-  * Har cell uchun statistika chiqariladi
-
-Ishga tushirish:
-  python generate_patches.py
-  python generate_patches.py --clean                # eski batch'larni o'chirib, noldan boshlash
-  python generate_patches.py --dataset "D:/.../cloud_removal_fine_tuning_dataset"
-"""
+"""Patch extraction pipeline for regional fine-tuning dataset."""
 
 import os
 import re
@@ -31,7 +12,7 @@ import numpy as np
 import rasterio
 
 # ----------------------------------------------------------------------------
-# Sozlamalar
+# Configuration
 # ----------------------------------------------------------------------------
 SAVE_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -42,18 +23,18 @@ SAVE_PATH = os.path.join(
 PATCH_SIZE = 256
 STRIDE = 256
 BATCH_SIZE = 32
-INCLUDE_EDGES = True            # o'ng/pastki chekkadagi qoldiqni ham olish (overlap bilan)
+INCLUDE_EDGES = True
 
-MIN_VALID_RATIO = 0.95          # 0.80 dan oshirildi: yaroqsiz piksellar ulushi kam bo'lsin
+MIN_VALID_RATIO = 0.95
 MIN_PATCH_CLOUD_FRAC = 0.05
-MAX_PATCH_CLOUD_FRAC = 0.85   # >85% bulut: model xira hallutsinatsiya qiladi, skip qilinadi
-ZERO_ALL_BANDS_IS_NODATA = True  # GEE'da nodata ko'pincha 0 bo'ladi
-SAVE_DTYPE = np.float16         # aniqlik muhim bo'lsa np.float32 qiling
+MAX_PATCH_CLOUD_FRAC = 0.85
+ZERO_ALL_BANDS_IS_NODATA = True
+SAVE_DTYPE = np.float16
 
-# Band indekslari (B10 cirrus - ignor qilinadi, chunki L2A da mavjud emas / doim 0)
-B10_INDEX_CLOUDY = 12           # 2 SAR + S2 ichida 10-indeks
-B10_INDEX_CLOUDLESS_13 = 10     # 13 bandli S2
-B10_INDEX_CLOUDLESS_15 = 12     # 15 bandli (SAR + S2)
+# Band indices (B10 cirrus placeholder)
+B10_INDEX_CLOUDY = 12
+B10_INDEX_CLOUDLESS_13 = 10
+B10_INDEX_CLOUDLESS_15 = 12
 
 VALID_CELL_IDS = [
     'Uzbekistan_cell35_high',
@@ -167,7 +148,7 @@ def load_tif(path):
 
 
 def compute_valid_mask_raw(raw, nodata_val, ignore_band_index=None):
-    """True = yaroqli piksel. NaN, nodata va (ixtiyoriy) 'barcha bandlar 0' yaroqsiz."""
+    """Compute binary mask of valid pixels (excluding NaN, nodata, and all-zero pixels)."""
     keep = [i for i in range(raw.shape[0]) if i != ignore_band_index]
     data = raw[keep]
 
@@ -189,14 +170,11 @@ def load_cloud_frac_map(path):
 
     arr = np.nan_to_num(arr, nan=0.0)
     vmin, vmax = float(arr.min()), float(arr.max())
-    print(f"   cloudmask raw range: {vmin:.3f} .. {vmax:.3f}")
 
     if vmax > 1.0 + 1e-6:
         if vmax <= 100.0:
-            print("   WARNING: cloudmask looks like percent (0-100) -> dividing by 100")
             arr = arr / 100.0
         elif vmax <= 255.0:
-            print("   WARNING: cloudmask looks like 0-255 -> dividing by 255")
             arr = arr / 255.0
         else:
             raise ValueError(f"Unexpected cloudmask range: {vmin}..{vmax}")
@@ -212,9 +190,6 @@ def check_alignment(meta_a, meta_b, name_a, name_b, tol=1e-6):
         raise ValueError(f"Transform mismatch: {name_a}={ta} vs {name_b}={tb}")
 
 
-# ----------------------------------------------------------------------------
-# Patch pozitsiyalari
-# ----------------------------------------------------------------------------
 def patch_positions(length, size, stride):
     if length < size:
         return []
@@ -224,12 +199,8 @@ def patch_positions(length, size, stride):
     return pos
 
 
-# ----------------------------------------------------------------------------
-# Saqlash
-# ----------------------------------------------------------------------------
 def save_batch_safe(batch_c, batch_cl, batch_cm, batch_num, save_path):
-    """Uchala faylni atomik yozadi. Xato bo'lsa hammasini o'chiradi.
-    Qaytaradi: (success, disk_full)"""
+    """Atomically save cloudy, cloudless, and cloudmask batches."""
     names = ("cloudy", "cloudless", "cloudmask")
     finals = [os.path.join(save_path, f"{n}_batch_{batch_num:03d}.npy") for n in names]
     tmps = [p[:-4] + ".tmp.npy" for p in finals]
@@ -280,12 +251,8 @@ def clean_output(save_path):
     print(f"Cleaned {removed} old batch files (+ manifest).")
 
 
-# ----------------------------------------------------------------------------
-# Asosiy ish
-# ----------------------------------------------------------------------------
 def process_cell(cell_id, files):
-    """Cell'ni o'qib, patchlar generatori sifatida (patch, cl_patch, cm_patch) qaytaradi
-    va statistikani lug'atda beradi. Xato bo'lsa exception ko'tariladi."""
+    """Read cell rasters and return a patch generator along with extraction statistics."""
     cloudy_raw, cloudy_meta = load_tif(files['cloudy'])
     cloudless_raw, clear_meta = load_tif(files['cloudless'])
     print(f"   cloudy shape: {cloudy_raw.shape}, cloudless shape: {cloudless_raw.shape}")
@@ -373,7 +340,7 @@ def process_all_cells(dataset_path_fine_tuning, start_batch_num=0):
             break
         print(f"\n-> {cell_id} working...")
 
-        # Har cell uchun alohida buferlar: xato bo'lsa keyingi cell'ga o'tmaydi
+        # Separate buffer for each cell to prevent cross-contamination
         batch_c, batch_cl, batch_cm = [], [], []
         cell_patch_count = 0
         cell_saved_batches = []
@@ -420,7 +387,6 @@ def process_all_cells(dataset_path_fine_tuning, start_batch_num=0):
             print(f"  Error ({cell_id}): {e}")
             traceback.print_exc()
             failed_cells.append(cell_id)
-            # Saqlanmagan patchlar tashlanadi; total'dan ham ayiramiz
             unsaved = len(batch_c)
             total -= unsaved
             batch_c.clear(); batch_cl.clear(); batch_cm.clear()
@@ -440,10 +406,9 @@ def process_all_cells(dataset_path_fine_tuning, start_batch_num=0):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset", default=None, help="Dataset papkasi (setup.py o'rniga)")
-    parser.add_argument("--clean", action="store_true",
-                        help="Eski batch fayllarni o'chirib, 0 dan boshlash")
+    parser = argparse.ArgumentParser(description="Extract fine-tuning patches from cell rasters")
+    parser.add_argument("--dataset", default=None, help="Dataset directory override")
+    parser.add_argument("--clean", action="store_true", help="Clean existing batch files and restart")
     args = parser.parse_args()
 
     if args.dataset:

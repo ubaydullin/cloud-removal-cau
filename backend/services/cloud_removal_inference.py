@@ -182,10 +182,7 @@ def _estimate_cloud_mask(s2: np.ndarray) -> np.ndarray:
 
 
 def _prepare_cloud_mask(binary: np.ndarray, dilate_px: int = 5, feather: float = 2.0) -> np.ndarray:
-    """
-    GEE'ning 0/1 maskasini kengaytiradi (bulut chekkasi va soyalarni ham qamrab olish uchun)
-    va yumshatadi, shunda bulutli va tiniq joy chegarasida chok ko'rinmaydi.
-    """
+    """Dilate and feather the binary cloud mask to cover cloud edges and shadows."""
     img = Image.fromarray((np.clip(binary, 0, 1) * 255).astype(np.uint8))
     img = img.filter(ImageFilter.MaxFilter(2 * dilate_px + 1))
     m = np.asarray(img, dtype=np.float32) / 255.0
@@ -193,7 +190,7 @@ def _prepare_cloud_mask(binary: np.ndarray, dilate_px: int = 5, feather: float =
 
 
 def _calibrate_to_input(pred: np.ndarray, inp: np.ndarray, cloud: np.ndarray) -> np.ndarray:
-    """Model chiqishi ranglarini bulutsiz joylardagi asl input ranglariga moslash."""
+    """Calibrate prediction color distribution using clear-sky reference pixels."""
     clear = cloud < 0.1
     if clear.mean() < 0.05:
         return pred

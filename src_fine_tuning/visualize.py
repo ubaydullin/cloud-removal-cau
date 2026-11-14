@@ -11,8 +11,9 @@ import os
 CHECKPOINT_PATH = "output/finetuned_uzbekistan_gan.pth"
 if not os.path.exists(CHECKPOINT_PATH):
     CHECKPOINT_PATH = "output/finetuned_uzbekistan_v2_fixed.pth"
-print(f"Vizualizatsiya uchun model yuklandi: {CHECKPOINT_PATH}")
-model.load_state_dict(torch.load(CHECKPOINT_PATH, map_location=device))
+if os.path.exists(CHECKPOINT_PATH):
+    print(f"Loading checkpoint for visualization: {CHECKPOINT_PATH}")
+    model.load_state_dict(torch.load(CHECKPOINT_PATH, map_location=device))
 
 
 
@@ -56,7 +57,7 @@ def visualize_results(model, dataset, n=4, indices=None, save_path=None):
 
             p_np = pred.numpy()[[3, 2, 1]].transpose(1, 2, 0).astype(np.float32)
 
-            # SSIM: normallanmagan float32 bilan hisoblash (data_range=1.0)
+            # Compute SSIM metric
             score = ssim(gt_arr, p_np, data_range=1.0, channel_axis=2)
             scores.append(score)
 

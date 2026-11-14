@@ -50,8 +50,7 @@ class LazyCloudDataset(Dataset):
                 # cloudless ga ham apply
                 cl_mean = cl.mean()
                 cl = ((cl - cl_mean) * contrast + cl_mean) * brightness
-                cl = cl.clamp(0, 1)
-            # Modality dropout (SAR faqat qo'llash uchun)
+            # Modality dropout: zero optical bands to enforce SAR guidance
             if torch.rand(1).item() < self.modality_dropout_prob:
                 c[2:] = 0.0
                 cm = torch.ones_like(cm)

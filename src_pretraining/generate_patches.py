@@ -1,34 +1,5 @@
-"""
-generate_patches.py - SEN12MS-CR-TS (asiaWest + asiaEast) O'ta Mukammal Extractor
-
-Kaggle tajribasidagi eng muhim tuzatishlar to'liq kiritilgan:
-1. BULUTLI VA BULUTSIZ RASMNING O'RNI ALMASHIB QOLMAYDI:
-   Har bir patch_id uchun barcha sanalar Band 10 (Cirrus) bo'yicha saralanadi:
-   clean_rec = b10_records[0] (eng past B10 doim 100% toza etalon bo'ladi).
-   cloudy_recs = [r for r in b10_records[1:] if r['b10'] - clean_rec['b10'] > 0.005] (faqat haqiqatan bulutli sanalar).
-2. CHUQUR SIFAT TEKSHIRUVI (is_valid_pair):
-   - NaN va Inf to'liq filtrlanadi;
-   - Qora (bo'sh) kadrlar (rgb.mean() < 0.03) filtrlanadi;
-   - NoData orbital chetlar (10% dan ko'p 0.0 piksel) tashlanadi;
-   - Radar datchigi o'chgan yoki signali qotib qolgan (std < 0.01) kadrlar elanadi.
-3. HAQIQIY FIZIK KOSMIK BULUT MASKASI (compute_accurate_cloud_mask):
-   - Band 10 Cirrus (> 0.012) + RGB ortiqcha yorug'lik (> 0.18) va delta (> 0.07).
-   - Ekin maydonlari, shudgorlangan yerlar va yo'llar xato bo'lib bulutga kirmaydi!
-4. SCENE-LEVEL DECOUPLING (OVERFITTING VA DATA LEAKAGE 0%):
-   - Har bir hudud (scene) faqat o'z batchiga saqlanadi. Bitta hududning yarmi Train, yarmi Testga tushib qolmaydi!
-5. CHEKSIZ VA BARQAROR REJIM (Local GPU Machine):
-   - Kaggle'dagi disk cheklovi yo'q, xotira to'lmaydi.
-   - asiaWest va asiaEast papkalarini bittada oxirigacha ishlaydi.
-
-Ishga tushirish:
-  python generate_patches.py
-  python generate_patches.py --west_dir "D:/datasets/asiaWest" --east_s1 "D:/datasets/asiaEast_s1" --east_s2 "D:/datasets/asiaEast_s2"
-  python generate_patches.py --clean
-"""
-
 import os
 import sys
-import glob
 import json
 import time
 import argparse
@@ -39,15 +10,13 @@ from glob import glob as glob_search
 from setup import (
     PATCH_SAVE_DIR,
     BATCH_SIZE_PATCH,
-    PATCH_SIZE,
     SAVE_DTYPE,
+    PATCH_SIZE,
 )
 
-# ----------------------------------------------------------------------------
-# 1. Tezkor O'qish va Normalizatsiya Funksiyalari
-# ----------------------------------------------------------------------------
+
 def get_fast_b10(tif_path: str) -> float:
-    """Faqatgina 11-kanalni (Band 10 - Cirrus) o'qish — 13 barobar tezroq!"""
+    """Read Band 10 (Cirrus) reflectance value."""
     try:
         with rasterio.open(tif_path) as src:
             band_idx = 11 if src.count >= 11 else 1
@@ -60,20 +29,20 @@ def get_fast_b10(tif_path: str) -> float:
 
 
 def load_tif(tif_path: str) -> np.ndarray:
-    """TIF faylni to'liq numpy array sifatida o'qish."""
+    """Read GeoTIFF raster as float32 numpy array."""
     with rasterio.open(tif_path) as src:
         return src.read().astype(np.float32)
 
 
 def normalize_s2(patch: np.ndarray) -> np.ndarray:
-    """Sentinel-2 (13 band) ni 0.0 - 1.0 oralig'iga normallash."""
+    """Normalize Sentinel-2 reflectance to [0.0, 1.0]."""
     if patch.max() > 10.0:
         patch = np.clip(patch, 0.0, 10000.0) / 10000.0
     return np.clip(patch, 0.0, 1.0)
 
 
 def normalize_s1(patch: np.ndarray) -> np.ndarray:
-    """Sentinel-1 SAR (2 band: VV, VH) ni normallash."""
+    """Normalize Sentinel-1 SAR (VV, VH) channels to [0.0, 1.0]."""
     if patch.shape[0] > 2:
         patch = patch[:2]
     elif patch.shape[0] == 1:
@@ -87,10 +56,8 @@ def normalize_s1(patch: np.ndarray) -> np.ndarray:
     return np.clip(patch, 0.0, 1.0)
 
 
-# ----------------------------------------------------------------------------
-# 2. Chuqur Sifat Tekshiruvi (NaN, Inf, Qora, NoData va Datchik nosozliklari)
-# ----------------------------------------------------------------------------
 def is_valid_pair(s2_cloudy: np.ndarray, s2_clear: np.ndarray, s1_radar: np.ndarray) -> bool:
+    """Validate data integrity: non-empty, finite, and valid dimensions."""
     for arr in [s2_cloudy, s2_clear, s1_radar]:
         if np.isnan(arr).any() or np.isinf(arr).any():
             return False
@@ -119,49 +86,44 @@ def is_valid_pair(s2_cloudy: np.ndarray, s2_clear: np.ndarray, s1_radar: np.ndar
     return True
 
 
-# ----------------------------------------------------------------------------
-# 3. Haqiqiy Fizik Kosmik Bulut Maskasi (Ekin maydonlarini adashtirmaydi)
-# ----------------------------------------------------------------------------
 def compute_accurate_cloud_mask(s2_cloudy: np.ndarray, s2_clear: np.ndarray) -> np.ndarray:
+    """Derive binary cloud mask using Cirrus B10 and optical reflectance delta."""
     b10_cloudy = s2_cloudy[10]
     cirrus_mask = b10_cloudy > 0.012
 
     rgb_cloudy = s2_cloudy[[3, 2, 1]].mean(axis=0)
-    rgb_clear  = s2_clear[[3, 2, 1]].mean(axis=0)
+    rgb_clear = s2_clear[[3, 2, 1]].mean(axis=0)
 
     thick_cloud = (rgb_cloudy > 0.18) & ((rgb_cloudy - rgb_clear) > 0.07)
     cloud_mask = (cirrus_mask | thick_cloud).astype(np.float32)[np.newaxis, ...]
     return cloud_mask
 
 
-# ----------------------------------------------------------------------------
-# 4. Asosiy Ekstraktsiya Dasturi (Scene Decoupling Bilan)
-# ----------------------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser(description="SEN12MS-CR-TS O'ta Mukammal Patch Extractor")
-    parser.add_argument("--west_dir", type=str, default=r"D:\voris_information\project_cloud_removal\input_data\asiaWest",
-                        help="asiaWest papkasi yo'li")
-    parser.add_argument("--east_dir", type=str, default=r"D:\voris_information\project_cloud_removal\input_data\asiaEast",
-                        help="asiaEast umumiy papkasi yo'li")
-    parser.add_argument("--east_s1", type=str, default=r"D:\voris_information\project_cloud_removal\input_data\asiaEast_s1",
-                        help="asiaEast_s1 alohida papkasi (agar ajratilgan bo'lsa)")
-    parser.add_argument("--east_s2", type=str, default=r"D:\voris_information\project_cloud_removal\input_data\asiaEast_s2",
-                        help="asiaEast_s2 alohida papkasi (agar ajratilgan bo'lsa)")
+    parser = argparse.ArgumentParser(description="SEN12MS-CR-TS Patch Extractor")
+    parser.add_argument("--west_dir", type=str, default="data/asiaWest",
+                        help="Path to asiaWest dataset directory")
+    parser.add_argument("--east_dir", type=str, default="data/asiaEast",
+                        help="Path to asiaEast dataset directory")
+    parser.add_argument("--east_s1", type=str, default="data/asiaEast_s1",
+                        help="Path to separate asiaEast S1 directory")
+    parser.add_argument("--east_s2", type=str, default="data/asiaEast_s2",
+                        help="Path to separate asiaEast S2 directory")
     parser.add_argument("--output_dir", type=str, default=PATCH_SAVE_DIR,
-                        help="Batchlar saqlanadigan papka")
+                        help="Output directory for generated batch files")
     parser.add_argument("--batch_size", type=int, default=BATCH_SIZE_PATCH,
-                        help="Har bir .npy batchdagi patchlar soni (standart: 32)")
+                        help="Number of patches per .npy batch")
     parser.add_argument("--max_batches", type=int, default=None,
-                        help="Maksimal batchlar soni (None = cheksiz, barcha fayllarni ishlaydi)")
+                        help="Maximum batches to process")
     parser.add_argument("--clean", action="store_true",
-                        help="Eski batchlarni o'chirib, toza noldan boshlash")
+                        help="Clean existing batches and restart")
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
     manifest_path = os.path.join(args.output_dir, "manifest.json")
 
     if args.clean:
-        print("[!] --clean tanlandi: eski batchlar o'chirilmoqda...")
+        print("[!] Resetting output directory: removing existing batches...")
         for old_f in glob_search(os.path.join(args.output_dir, "*.npy")):
             os.remove(old_f)
         if os.path.exists(manifest_path):
@@ -173,18 +135,16 @@ def main():
             with open(manifest_path, "r") as f:
                 manifest = json.load(f)
             batch_counter = len(manifest)
-            print(f"[*] Davom ettirilmoqda. Mavjud batchlar: {batch_counter} ta")
+            print(f"[*] Resuming from existing batches: {batch_counter}")
         else:
             manifest = {}
             batch_counter = 0
 
     print(f"\n{'='*75}")
-    print(f">>> O'TA MUKAMMAL VA TEZKOR PATCH EKSTRAKTOR BOSHLANDI <<<")
-    print(f" - Chiqish papkasi: {args.output_dir}")
-    print(f" - Batch hajmi:    {args.batch_size} patch")
-    print(f" - Boshlang'ich:   {batch_counter:04d}-batch")
-    print(f" - Himoya 1:       Bulutli va Bulutsiz o'rni almashmaydi (100% Patch-Level B10)")
-    print(f" - Himoya 2:       Scene Decoupling (Bitta hudud aralashib ketmaydi)")
+    print(f"[*] Patch Extraction Initialized:")
+    print(f" - Output dir:   {args.output_dir}")
+    print(f" - Batch size:   {args.batch_size} patches")
+    print(f" - Starting at:  batch {batch_counter:04d}")
     print(f"{'='*75}\n")
 
     total_patches = batch_counter * args.batch_size
@@ -228,7 +188,6 @@ def main():
             processed_scenes.add(scene_id)
             return
 
-        # Har bir scene (hudud) uchun qat'iy alohida bufer (Scene Decoupling - Data leakage yo'q!)
         scene_c = []
         scene_cl = []
         scene_cm = []
@@ -252,7 +211,7 @@ def main():
 
             count_saved = len(scene_c)
             total_patches += count_saved
-            print(f"[✓] Saqlandi: batch_{b_num_str} ({count_saved} patch) | Scene: {scene_id} | Jami: {total_patches}")
+            print(f"[✓] Saved: batch_{b_num_str} ({count_saved} patches) | Scene: {scene_id} | Total: {total_patches}")
             scene_c.clear()
             scene_cl.clear()
             scene_cm.clear()
@@ -284,7 +243,7 @@ def main():
 
             for c_rec in cloudy_recs:
                 s2_cloudy = normalize_s2(load_tif(c_rec['s2_file']))
-                s1_radar  = normalize_s1(load_tif(c_rec['s1_file']))
+                s1_radar = normalize_s1(load_tif(c_rec['s1_file']))
 
                 if not is_valid_pair(s2_cloudy, s2_clear, s1_radar):
                     continue
@@ -310,43 +269,47 @@ def main():
 
         processed_scenes.add(scene_id)
 
-    # ── 1. asiaWest Datasetini Tekshirish ──────────────────────────────────────
     if os.path.exists(args.west_dir):
-        print(f"[*] asiaWest tekshirilmoqda: {args.west_dir}")
+        print(f"[*] Scanning asiaWest: {args.west_dir}")
         for roi in sorted(os.listdir(args.west_dir)):
-            if args.max_batches and batch_counter >= args.max_batches: break
+            if args.max_batches and batch_counter >= args.max_batches:
+                break
             roi_p = os.path.join(args.west_dir, roi)
-            if not os.path.isdir(roi_p): continue
+            if not os.path.isdir(roi_p):
+                continue
             for sc in sorted(os.listdir(roi_p)):
-                if args.max_batches and batch_counter >= args.max_batches: break
+                if args.max_batches and batch_counter >= args.max_batches:
+                    break
                 s2_p = os.path.join(roi_p, sc, 'S2')
                 s1_p = os.path.join(roi_p, sc, 'S1')
                 if os.path.exists(s2_p) and os.path.exists(s1_p):
                     process_scene_dir(s2_p, s1_p, f"west_{roi}_{sc}")
 
-    # ── 2. asiaEast (Alohida S1 va S2 yoki Yagona papka) ────────────────────────
     east_s2_root = args.east_s2 if os.path.exists(args.east_s2) else args.east_dir
     east_s1_root = args.east_s1 if os.path.exists(args.east_s1) else args.east_dir
 
     if os.path.exists(east_s2_root) and os.path.exists(east_s1_root):
-        print(f"[*] asiaEast tekshirilmoqda: S2={east_s2_root} | S1={east_s1_root}")
+        print(f"[*] Scanning asiaEast: S2={east_s2_root} | S1={east_s1_root}")
         for roi in sorted(os.listdir(east_s2_root)):
-            if args.max_batches and batch_counter >= args.max_batches: break
+            if args.max_batches and batch_counter >= args.max_batches:
+                break
             roi_s2_p = os.path.join(east_s2_root, roi)
             roi_s1_p = os.path.join(east_s1_root, roi)
-            if not (os.path.isdir(roi_s2_p) and os.path.exists(roi_s1_p)): continue
+            if not (os.path.isdir(roi_s2_p) and os.path.exists(roi_s1_p)):
+                continue
             for sc in sorted(os.listdir(roi_s2_p)):
-                if args.max_batches and batch_counter >= args.max_batches: break
+                if args.max_batches and batch_counter >= args.max_batches:
+                    break
                 s2_p = os.path.join(roi_s2_p, sc, 'S2') if os.path.exists(os.path.join(roi_s2_p, sc, 'S2')) else os.path.join(roi_s2_p, sc)
                 s1_p = os.path.join(roi_s1_p, sc, 'S1') if os.path.exists(os.path.join(roi_s1_p, sc, 'S1')) else os.path.join(roi_s1_p, sc)
                 if os.path.exists(s2_p) and os.path.exists(s1_p):
                     process_scene_dir(s2_p, s1_p, f"east_{roi}_{sc}")
 
     print(f"\n{'='*75}")
-    print(f"[✓] Ekstraktsiya muvaffaqiyatli yakunlandi!")
-    print(f" - Jami saqlangan batchlar: {batch_counter} ta")
-    print(f" - Jami patchlar soni:      {total_patches} ta")
-    print(f" - Manifest fayli:          {manifest_path}")
+    print(f"[✓] Extraction completed.")
+    print(f" - Total batches: {batch_counter}")
+    print(f" - Total patches: {total_patches}")
+    print(f" - Manifest:      {manifest_path}")
     print(f"{'='*75}\n")
 
 

@@ -84,7 +84,7 @@
   max-width: 100%;
   object-fit: cover;
   pointer-events: none;
-  /* Rasm aniqligi va tiniqligini ta'minlash uchun */
+  /* Crisp pixel rendering for remote sensing imagery */
   image-rendering: -webkit-optimize-contrast;
   image-rendering: crisp-edges;
 }
@@ -202,7 +202,6 @@
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  /* Reference rasmlar ham tiniq chiqishi uchun */
   image-rendering: -webkit-optimize-contrast;
   image-rendering: crisp-edges;
 }

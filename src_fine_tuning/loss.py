@@ -74,7 +74,7 @@ class CombinedLoss(nn.Module):
     ):
         super().__init__()
         assert abs((l1_weight + msssim_weight) - 1.0) < 1e-6, (
-            "l1_weight + msssim_weight 1.0 ga teng bo'lishi kerak"
+            "l1_weight and msssim_weight must sum to 1.0"
         )
 
         self.cloud_weight = cloud_weight
@@ -134,42 +134,35 @@ class CombinedLoss(nn.Module):
         grad_loss = gradient_loss(pred_c, target_c)
         loss = loss + self.gradient_weight * grad_loss
 
-        # Spectral angle loss — rang to'g'riligini saqlash uchun
         sam_loss = spectral_angle_loss(pred_c, target_c)
         loss = loss + self.spectral_weight * sam_loss
 
         if input_cloudy is not None and self.identity_weight > 0:
-            input_s2 = input_cloudy[:, 2:]  # 13 ta S2 band
-            # Faqat haqiqatan toza (bulutsiz, soyasiz) piksellar — threshold 0.02
+            input_s2 = input_cloudy[:, 2:]
             clear_mask = (torch.abs(input_s2 - target_c) < 0.02).float()
             identity_loss = (clear_mask * torch.abs(pred_c - input_s2)).sum() / (clear_mask.sum() + 1e-8)
             loss = loss + self.identity_weight * identity_loss
 
-       
         return loss
 
 
-# ── Loss funksiyasi ─────────────────────────────────────────────────
 criterion = CombinedLoss(
     cloud_weight=3.0,
-    l1_weight=0.5,             # Charbonnier bilan birga ishlaydi
-    msssim_weight=0.5,         # SSIM ni kuchaytirish — 0.90+ uchun
-    perceptual_weight=0.03,    # Minimal — faqat tuzilmaviy nazorat uchun
-    gradient_weight=0.10,      # OSHIRILDI: xiralikni yo'qotib, qirralarni tiklaydi
-    spectral_weight=0.25,      # OSHIRILDI (0.15->0.25): suv va yer ranglarini to'g'ri bo'yash uchun
-    identity_weight=0.4,       # Toza joylarni himoyalash
-    use_charbonnier=True,      # L1 o'rniga Charbonnier — xiralikni kamaytiradi
+    l1_weight=0.5,
+    msssim_weight=0.5,
+    perceptual_weight=0.03,
+    gradient_weight=0.10,
+    spectral_weight=0.25,
+    identity_weight=0.4,
+    use_charbonnier=True,
     charbonnier_eps=1e-3,
     use_perceptual=True,
 ).to(device)
 
-# ── Training parametrlari (100 ta epochlik to'liq rejim) ───────────
 EPOCHS = 100
 patience = 20
 
-# ── Optimizer — Differential Learning Rate ─────────────────────────
-# up1-4 (Bilinear+Conv2d) — noldan o'rganadi → yuqori LR
-# Qolgan barcha layerlar (enc, bottleneck, att, dec) — pretrained → past LR
+# Differential learning rate
 _up_params = (
     list(model.up4.parameters()) + list(model.up3.parameters()) +
     list(model.up2.parameters()) + list(model.up1.parameters())
@@ -178,11 +171,11 @@ _up_ids = set(id(p) for p in _up_params)
 _pretrained_params = [p for p in model.parameters() if id(p) not in _up_ids]
 
 optimizer = optim.AdamW([
-    {'params': _pretrained_params, 'lr': 5e-5, 'weight_decay': 1e-4},  # pretrained
-    {'params': _up_params,         'lr': 2e-4, 'weight_decay': 1e-4},  # noldan
+    {'params': _pretrained_params, 'lr': 5e-5, 'weight_decay': 1e-4},
+    {'params': _up_params,         'lr': 2e-4, 'weight_decay': 1e-4},
 ])
 print(f"Optimizer: pretrained={len(_pretrained_params)} params @ lr=5e-5 | "
-      f"up1-4 (yangi)={len(_up_params)} params @ lr=2e-4")
+      f"up1-4={len(_up_params)} params @ lr=2e-4")
 
 # ── Scheduler — LR Warmup + Cosine Annealing ───────────────────────
 from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR

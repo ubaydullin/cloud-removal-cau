@@ -24,7 +24,7 @@ def limit_resources(cpu_percent=85, ram_gb=None, gpu_memory_fraction=None):
         p.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
         print("Process priority: BELOW_NORMAL")
     except Exception as e:
-        print(f"Priority sozlanmadi: {e}")
+        print(f"Priority configuration skipped: {e}")
 
     if ram_gb is not None and os.name == "nt":
         try:
@@ -44,4 +44,4 @@ def limit_resources(cpu_percent=85, ram_gb=None, gpu_memory_fraction=None):
             win32job.AssignProcessToJobObject(job, hProcess)
             print(f"RAM limit: {ram_gb} GB")
         except Exception as e:
-            print(f"RAM limit sozlanmadi: {e}")
+            print(f"RAM limit skipped: {e}")

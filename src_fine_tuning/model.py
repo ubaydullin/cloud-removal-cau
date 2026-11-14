@@ -144,11 +144,11 @@ if os.path.exists(checkpoint_path):
     skipped = [k for k in state_dict if k not in compatible]
     model_dict.update(compatible)
     model.load_state_dict(model_dict)
-    print(f"Pretrained weights yuklandi: {len(compatible)}/{len(state_dict)} layer mos keldi")
+    print(f"Pretrained weights loaded: {len(compatible)}/{len(state_dict)} layers matched")
     if skipped:
-        print(f"Skipped (shape mos kelmadi): {skipped}")
+        print(f"Skipped layers: {skipped}")
     else:
-        print("Barcha layerlar to'liq yuklandi!")
+        print("All layers loaded successfully.")
 else:
-    print(f"Pretrained model topilmadi: {checkpoint_path}")
-    print("Model noldan o'rganadi.")
+    print(f"Checkpoint not found: {checkpoint_path}")
+    print("Training model from scratch.")

@@ -1,20 +1,3 @@
-"""
-train.py - SEN12MS-CR-TS Pretraining Asosiy Dasturi
-
-Xususiyatlari:
-1. Mixed Precision (PyTorch AMP) - GPU da 2x tezroq va 50% kam VRAM.
-2. Gradient Clipping (0.5) - Gradient portlashidan to'liq himoya.
-3. Scene-Level Train / Validation loop (zero leakage).
-4. Avtomatik Checkpoint saqlash:
-   - best_pretrained_sen12ms_model.pth (faqat model weights - to'g'ridan-to'g'ri fine-tuningga mos)
-   - pretrain_checkpoint.pth (o'qitishni to'xtab qolgan joyidan davom ettirish uchun)
-
-Ishga tushirish:
-  python train.py
-  python train.py --epochs 30 --batch_size 16 --lr 5e-5
-  python train.py --resume
-"""
-
 import os
 import sys
 import time
@@ -40,7 +23,7 @@ from split_data import get_dataloaders
 
 
 def calculate_psnr(pred, target, max_val=1.0):
-    """PSNR (Peak Signal-to-Noise Ratio) metrikasi (dB da)."""
+    """Compute Peak Signal-to-Noise Ratio (dB)."""
     mse = torch.mean((pred - target) ** 2).item()
     if mse == 0 or np.isnan(mse):
         return float('nan')
@@ -48,7 +31,7 @@ def calculate_psnr(pred, target, max_val=1.0):
 
 
 def run_epoch(model, loader, train_mode, optimizer, criterion, scaler, device):
-    """Bitta to'liq epoch (o'qitish yoki validatsiya)."""
+    """Execute a single train or validation epoch."""
     model.train() if train_mode else model.eval()
     total_loss = 0.0
     total_psnr = 0.0
@@ -92,26 +75,24 @@ def run_epoch(model, loader, train_mode, optimizer, criterion, scaler, device):
 
 def main():
     parser = argparse.ArgumentParser(description="Attention U-Net Pretraining on SEN12MS-CR-TS")
-    parser.add_argument("--patch_dir", type=str, default=PATCH_SAVE_DIR, help="Batchlar joylashgan papka")
-    parser.add_argument("--epochs", type=int, default=EPOCHS, help="Epochlar soni")
-    parser.add_argument("--batch_size", type=int, default=TRAIN_BATCH_SIZE, help="Batch hajmi")
-    parser.add_argument("--lr", type=float, default=LEARNING_RATE, help="Learning rate")
-    parser.add_argument("--resume", action="store_true", help="Checkpointdan davom ettirish")
+    parser.add_argument("--patch_dir", type=str, default=PATCH_SAVE_DIR, help="Directory containing pretraining batches")
+    parser.add_argument("--epochs", type=int, default=EPOCHS, help="Number of training epochs")
+    parser.add_argument("--batch_size", type=int, default=TRAIN_BATCH_SIZE, help="Batch size")
+    parser.add_argument("--lr", type=float, default=LEARNING_RATE, help="Initial learning rate")
+    parser.add_argument("--resume", action="store_true", help="Resume from last checkpoint")
     args = parser.parse_args()
 
     print(f"\n{'='*75}")
-    print(f"[*] Pretraining Boshlanmoqda:")
-    print(f" - Patchlar papkasi: {args.patch_dir}")
-    print(f" - Epochlar soni:    {args.epochs}")
-    print(f" - Batch hajmi:      {args.batch_size}")
-    print(f" - Boshlang'ich LR:  {args.lr}")
-    print(f" - Qurilma (Device): {device}")
+    print(f"[*] Pretraining Configuration:")
+    print(f" - Patch dir:   {args.patch_dir}")
+    print(f" - Epochs:      {args.epochs}")
+    print(f" - Batch size:  {args.batch_size}")
+    print(f" - Initial LR:  {args.lr}")
+    print(f" - Device:      {device}")
     print(f"{'='*75}\n")
 
-    # 1. DataLoaderlarni tayyorlash
     train_loader, val_loader = get_dataloaders(patch_dir=args.patch_dir, batch_size=args.batch_size)
 
-    # 2. Model, Loss, Optimizer
     model = build_model(target_device=device)
     criterion, optimizer, scheduler = build_loss_and_optimizer(
         model, lr=args.lr, weight_decay=WEIGHT_DECAY, epochs=args.epochs
@@ -122,9 +103,8 @@ def main():
     best_val_loss = float('inf')
     best_val_psnr = 0.0
 
-    # 3. Checkpointdan davom ettirish
     if args.resume and os.path.exists(CHECKPOINT_PATH):
-        print(f"[*] Checkpoint topildi: {CHECKPOINT_PATH} — Yuklanmoqda...")
+        print(f"[*] Loading checkpoint: {CHECKPOINT_PATH}")
         ckpt = torch.load(CHECKPOINT_PATH, map_location=device)
         model.load_state_dict(ckpt['model_state'])
         optimizer.load_state_dict(ckpt['optimizer_state'])
@@ -134,10 +114,9 @@ def main():
         start_epoch = ckpt['epoch'] + 1
         best_val_loss = ckpt.get('best_val_loss', float('inf'))
         best_val_psnr = ckpt.get('best_val_psnr', 0.0)
-        print(f"[✓] {start_epoch}-epochdan davom etiladi. Eng yaxshi Val Loss: {best_val_loss:.4f} | PSNR: {best_val_psnr:.2f} dB")
+        print(f"[✓] Resuming from epoch {start_epoch}. Best Val Loss: {best_val_loss:.4f} | PSNR: {best_val_psnr:.2f} dB")
 
-    # 4. Asosiy o'qitish davri
-    print(f"\n{'Epoch':<8} | {'Train Loss':<12} | {'Val Loss':<12} | {'Val PSNR':<12} | {'LR':<10} | {'Vaqt':<8}")
+    print(f"\n{'Epoch':<8} | {'Train Loss':<12} | {'Val Loss':<12} | {'Val PSNR':<12} | {'LR':<10} | {'Time':<8}")
     print("-" * 75)
 
     for epoch in range(start_epoch, args.epochs + 1):
@@ -151,14 +130,12 @@ def main():
 
         print(f"[{epoch:02d}/{args.epochs:02d}]  | {train_loss:<12.4f} | {val_loss:<12.4f} | {val_psnr:<12.2f} | {current_lr:<10.2e} | {elapsed:<6.1f}s")
 
-        # Eng yaxshi modelni saqlash (Val Loss bo'yicha)
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             best_val_psnr = val_psnr
             save_pretrained_weights(model, BEST_MODEL_PATH)
-            print(f"       >>> [YANGI REKORD] Best model saqlandi: {BEST_MODEL_PATH} (PSNR: {val_psnr:.2f} dB)")
+            print(f"       >>> Best model updated: {BEST_MODEL_PATH} (PSNR: {val_psnr:.2f} dB)")
 
-        # Muntazam Checkpoint saqlash (istalgan vaqtda qayta davom ettirish uchun)
         checkpoint_data = {
             'epoch': epoch,
             'model_state': model.state_dict(),
@@ -171,12 +148,10 @@ def main():
         torch.save(checkpoint_data, CHECKPOINT_PATH)
 
     print(f"\n{'='*75}")
-    print(f"[✓] Pretraining Muvaffaqiyatli Yakunlandi!")
-    print(f" - Eng yaxshi Val Loss: {best_val_loss:.4f}")
-    print(f" - Eng yaxshi Val PSNR: {best_val_psnr:.2f} dB")
-    print(f" - Pretrained model:    {BEST_MODEL_PATH}")
-    print(f" - Endi bu modelni fine-tuning folderiga ko'chirishingiz mumkin:")
-    print(f"   copy \"{BEST_MODEL_PATH}\" \"../src_fine_tuning/output_data/best_model_13band.pth\"")
+    print(f"[✓] Pretraining completed.")
+    print(f" - Best Val Loss: {best_val_loss:.4f}")
+    print(f" - Best Val PSNR: {best_val_psnr:.2f} dB")
+    print(f" - Model weights: {BEST_MODEL_PATH}")
     print(f"{'='*75}\n")
 
 

@@ -89,25 +89,22 @@ def main():
 
     os.makedirs("output", exist_ok=True)
 
-    # --- Hozirgi (81-epochda o'qitilgan eng yaxshi) modelni yuklaymiz ---
     BASE_MODEL_PATH = "output/finetuned_uzbekistan_v2_fixed.pth"
     model.load_state_dict(torch.load(BASE_MODEL_PATH, map_location=device, weights_only=True))
-    print(f"Boshlang'ich model yuklandi: {BASE_MODEL_PATH}")
+    print(f"Base model loaded: {BASE_MODEL_PATH}")
 
     discriminator = PatchDiscriminator(in_ch=13).to(device)
     optimizer_D = optim.Adam(discriminator.parameters(), lr=1e-5, betas=(0.5, 0.999))
     adv_criterion = nn.BCEWithLogitsLoss()
 
-    # Barcha qatlamlar allaqachon yaxshi o'qitilgan, shuning uchun yagona barqaror past lr beramiz
     optimizer_G = optim.Adam(model.parameters(), lr=1e-5, betas=(0.5, 0.999), weight_decay=1e-5)
 
-    ADV_WEIGHT = 0.015      # Barqarorlik va o'tkirlik balansi
+    ADV_WEIGHT = 0.015
     GAN_EPOCHS = 15
     patience = 7
 
     CHECKPOINT_PATH = "output/gan_checkpoint.pth"
     FINAL_MODEL_PATH = "output/finetuned_uzbekistan_gan.pth"
-
 
     start_epoch = 1
     best_val = float('inf')
@@ -115,7 +112,7 @@ def main():
     epochs_no_improve = 0
 
     if os.path.exists(CHECKPOINT_PATH):
-        print(f"GAN checkpoint topildi: {CHECKPOINT_PATH} — davom etilyapti...")
+        print(f"Loading GAN checkpoint: {CHECKPOINT_PATH}")
         ckpt = torch.load(CHECKPOINT_PATH, map_location=device, weights_only=False)
         model.load_state_dict(ckpt['model_state'])
         discriminator.load_state_dict(ckpt['discriminator_state'])
@@ -126,9 +123,9 @@ def main():
         epochs_no_improve = ckpt['epochs_no_improve']
         if ckpt.get('best_state') is not None:
             best_state = ckpt['best_state']
-        print(f"{start_epoch}-epoch'dan davom etyapti. Best G: {best_val:.4f}")
+        print(f"Resuming from epoch {start_epoch}. Best Val G: {best_val:.4f}")
     else:
-        print("GAN checkpoint topilmadi — noldan boshlanyapti.")
+        print("No GAN checkpoint found. Starting training from scratch.")
 
     for epoch in range(start_epoch, GAN_EPOCHS + 1):
         train_g, train_d = run_gan_epoch(

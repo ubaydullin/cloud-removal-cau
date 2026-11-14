@@ -22,7 +22,6 @@ def run_epoch(model, loader, train_mode, device, optimizer, criterion):
 
             if train_mode:
                 loss.backward()
-                # Gradient clipping — training barqarorligi uchun
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
                 optimizer.step()
 
@@ -50,27 +49,24 @@ def main():
     epochs_no_improve = 0
 
     if os.path.exists(CHECKPOINT_PATH):
-        print(f"Checkpoint topildi: {CHECKPOINT_PATH} — davom etilyapti...")
+        print(f"Loading checkpoint: {CHECKPOINT_PATH}")
         ckpt = torch.load(CHECKPOINT_PATH, map_location=device, weights_only=False)
 
-        # Arxitektura o'zgarganda (masalan up1-4 ConvTranspose → Bilinear+Conv2d)
-        # faqat shape mos keladigan layerlarni yuklash — ConvTranspose2d weights skip
         ckpt_model = ckpt['model_state']
-        model_dict  = model.state_dict()
-        compatible  = {k: v for k, v in ckpt_model.items()
-                       if k in model_dict and model_dict[k].shape == v.shape}
+        model_dict = model.state_dict()
+        compatible = {k: v for k, v in ckpt_model.items()
+                      if k in model_dict and model_dict[k].shape == v.shape}
         skipped = [k for k in ckpt_model if k not in compatible]
         model_dict.update(compatible)
         model.load_state_dict(model_dict)
-        print(f"  Model: {len(compatible)}/{len(ckpt_model)} layer yuklandi")
+        print(f"  Model: loaded {len(compatible)}/{len(ckpt_model)} layers")
         if skipped:
-            print(f"  Skipped (shape mos kelmadi / arxitektura o'zgardi): {skipped}")
+            print(f"  Skipped unmatched layers: {skipped}")
 
-        # Optimizer state: param groups o'zgarganda qaytadan boshlash
         try:
             optimizer.load_state_dict(ckpt['optimizer_state'])
         except Exception as e:
-            print(f"  Optimizer state yuklanmadi ({e}) — optimizer noldan boshlandi")
+            print(f"  Optimizer state reset: {e}")
 
         scheduler.load_state_dict(ckpt['scheduler_state'])
         start_epoch = ckpt['epoch'] + 1
@@ -78,10 +74,10 @@ def main():
         epochs_no_improve = ckpt['epochs_no_improve']
         if ckpt.get('best_state') is not None:
             best_state = ckpt['best_state']
-        print(f"{start_epoch}-epoch'dan davom etyapti. Best val: {best_val:.4f}")
+        print(f"Resuming from epoch {start_epoch}. Best Val: {best_val:.4f}")
 
     else:
-        print("Checkpoint topilmadi — noldan boshlanyapti.")
+        print("No checkpoint found. Starting training from scratch.")
 
     for epoch in range(start_epoch, EPOCHS + 1):
         train_loss = run_epoch(model, train_loader, True, device, optimizer, criterion)
@@ -96,7 +92,7 @@ def main():
         else:
             epochs_no_improve += 1
 
-        print(f"Epoch [{epoch}/{EPOCHS}] Train: {train_loss:.4f} | Val: {val_loss:.4f} | Best: {best_val:.4f}")
+        print(f"Epoch [{epoch:03d}/{EPOCHS:03d}] Train: {train_loss:.4f} | Val: {val_loss:.4f} | Best: {best_val:.4f}")
 
         torch.save({
             'epoch': epoch,
@@ -107,18 +103,16 @@ def main():
             'epochs_no_improve': epochs_no_improve,
             'best_state': best_state,
         }, CHECKPOINT_PATH)
-        print(f"  Checkpoint saqlandi: {CHECKPOINT_PATH}")
 
         if epochs_no_improve >= patience:
-            print(f"\nEarly stopping! in {epoch} epoch stopped.")
+            print(f"\nEarly stopping triggered at epoch {epoch}.")
             break
 
     if best_state is not None:
         model.load_state_dict(best_state)
 
     torch.save(model.state_dict(), FINAL_MODEL_PATH)
-    print(f"\nFine-tuning completed")
-    print(f"Saved to: {FINAL_MODEL_PATH}")
+    print(f"\nFine-tuning completed. Saved to: {FINAL_MODEL_PATH}")
 
 
 if __name__ == "__main__":
