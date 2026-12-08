@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  border-top: 1px solid var(--border, #e2e8f0);
+  border-top: 1px solid var(--border);
 }
 
 .ndvi-panel__head h3 {
@@ -15,7 +15,7 @@
   margin: 0;
   font-size: 12px;
   line-height: 1.45;
-  color: #64748b;
+  color: var(--text-tertiary);
 }
 
 .ndvi-panel__build,
@@ -24,7 +24,7 @@
   padding: 8px 14px;
   border: none;
   border-radius: 8px;
-  background: #0f766e;
+  background: #0d9488;
   color: #fff;
   font-size: 13px;
   font-weight: 600;
@@ -38,31 +38,31 @@
 
 .ndvi-panel__csv {
   align-self: flex-end;
-  background: #f1f5f9;
-  color: #0f172a;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
 }
 
 .ndvi-panel__status {
   font-size: 12.5px;
-  color: #0f766e;
-  background: #f0fdfa;
+  color: #2dd4bf;
+  background: rgba(45, 212, 191, 0.08);
   border: 1px solid #99f6e4;
   border-radius: 8px;
   padding: 8px 10px;
 }
 
 .ndvi-panel__status--error {
-  color: #b91c1c;
-  background: #fef2f2;
-  border-color: #fecaca;
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.08);
+  border-color: rgba(248, 113, 113, 0.35);
 }
 
 .ndvi-panel__chart {
   width: 100%;
   height: auto;
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
   border-radius: 10px;
 }
 

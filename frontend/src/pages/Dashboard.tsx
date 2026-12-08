@@ -158,14 +158,6 @@ export function Dashboard({ onHome }: DashboardProps) {
               hasSearched={hasSearched}
               analyzing={analyzeLoading}
             />
-            <NdviPanel
-              points={ndviPoints}
-              modelMode={ndviMode}
-              loading={ndviLoading}
-              error={ndviError}
-              onBuild={handleBuildNdvi}
-              canBuild={Boolean(point) && !ndviLoading}
-            />
           </> : <UploadPanel loading={analyzeLoading} error={analyzeError} onSubmit={handleUpload} />}
         </aside>
 
@@ -175,6 +167,14 @@ export function Dashboard({ onHome }: DashboardProps) {
 
         <aside className="dashboard__panel dashboard__panel--right">
           <ResultComparison result={result} loading={analyzeLoading} error={inputMode === 'location' ? analyzeError : null} />
+          <NdviPanel
+            points={ndviPoints}
+            modelMode={ndviMode}
+            loading={ndviLoading}
+            error={ndviError}
+            onBuild={handleBuildNdvi}
+            canBuild={Boolean(point) && !ndviLoading}
+          />
         </aside>
       </div>
     </div>

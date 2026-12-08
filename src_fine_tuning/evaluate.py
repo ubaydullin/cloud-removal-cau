@@ -22,6 +22,7 @@ def main():
     model.eval()
 
     ssim_scores, psnr_scores = [], []
+    ndvi_mae_scores, sam_scores = [], []
 
     bins = {
         "Thin (0% - 25%)": {"ssim": [], "psnr": []},
@@ -55,29 +56,42 @@ def main():
                     data_range=1.0
                 )
 
+                # Agronomic metrics: NDVI MAE (B8=idx7, B4=idx3) and
+                # Spectral Angle Mapper in degrees.
+                p_ndvi = (p[7] - p[3]) / np.clip(p[7] + p[3], 1e-4, None)
+                g_ndvi = (g[7] - g[3]) / np.clip(g[7] + g[3], 1e-4, None)
+                ndvi_mae_scores.append(float(np.mean(np.abs(p_ndvi - g_ndvi))))
+
+                dot = np.sum(p * g, axis=0)
+                norms = np.linalg.norm(p, axis=0) * np.linalg.norm(g, axis=0)
+                cos = np.clip(dot / np.clip(norms, 1e-8, None), -1.0, 1.0)
+                sam_scores.append(float(np.degrees(np.arccos(cos).mean())))
+
                 ssim_scores.append(s)
                 psnr_scores.append(ps)
 
                 cloud_fraction = np.mean(m)
 
+                metrics = {"ssim": s, "psnr": ps, "ndvi_mae": ndvi_mae_scores[-1], "sam": sam_scores[-1]}
+
                 if cloud_fraction < 0.25:
-                    bins["Thin (0% - 25%)"]["ssim"].append(s)
-                    bins["Thin (0% - 25%)"]["psnr"].append(ps)
+                    bin_name = "Thin (0% - 25%)"
                 elif cloud_fraction < 0.50:
-                    bins["Moderate (25% - 50%)"]["ssim"].append(s)
-                    bins["Moderate (25% - 50%)"]["psnr"].append(ps)
+                    bin_name = "Moderate (25% - 50%)"
                 elif cloud_fraction < 0.75:
-                    bins["Thick (50% - 75%)"]["ssim"].append(s)
-                    bins["Thick (50% - 75%)"]["psnr"].append(ps)
+                    bin_name = "Thick (50% - 75%)"
                 else:
-                    bins["Very Thick (75% - 100%)"]["ssim"].append(s)
-                    bins["Very Thick (75% - 100%)"]["psnr"].append(ps)
+                    bin_name = "Very Thick (75% - 100%)"
+                for key in ("ndvi_mae", "sam"):
+                    bins[bin_name].setdefault(key, []).append(metrics[key])
 
     print("\n" + "="*50)
     print("           OVERALL EVALUATION RESULTS")
     print("="*50)
-    print(f"Overall SSIM : {np.mean(ssim_scores):.4f}")
-    print(f"Overall PSNR : {np.mean(psnr_scores):.2f} dB")
+    print(f"Overall SSIM     : {np.mean(ssim_scores):.4f}")
+    print(f"Overall PSNR     : {np.mean(psnr_scores):.2f} dB")
+    print(f"Overall NDVI MAE : {np.mean(ndvi_mae_scores):.4f}")
+    print(f"Overall SAM      : {np.mean(sam_scores):.2f} deg")
     print("="*50)
     print("   CLOUD FRACTION STRATIFICATION:")
     print("="*50)
@@ -86,7 +100,12 @@ def main():
         if count > 0:
             avg_s = np.mean(scores["ssim"])
             avg_p = np.mean(scores["psnr"])
-            print(f"{category:<24} [{count:>4} patches] -> SSIM: {avg_s:.4f} | PSNR: {avg_p:.2f} dB")
+            extra = ""
+            if scores.get("ndvi_mae"):
+                extra += f" | NDVI MAE: {np.mean(scores['ndvi_mae']):.4f}"
+            if scores.get("sam"):
+                extra += f" | SAM: {np.mean(scores['sam']):.2f} deg"
+            print(f"{category:<24} [{count:>4} patches] -> SSIM: {avg_s:.4f} | PSNR: {avg_p:.2f} dB{extra}")
         else:
             print(f"{category:<24} [   0 patches] -> No data")
     print("="*50 + "\n")
