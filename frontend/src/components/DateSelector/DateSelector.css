@@ -129,3 +129,22 @@
   background: rgba(225, 85, 84, 0.15);
   color: var(--accent-red);
 }
+
+.date-selector__analyze {
+  margin-top: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.date-selector__analyze:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #334155;
+}

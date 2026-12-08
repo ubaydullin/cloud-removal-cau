@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Header } from '../components/Header/Header';
 import type { Step } from '../components/Header/Header';
 import { MapView } from '../components/MapView/MapView';
@@ -41,6 +41,7 @@ export function Dashboard({ onHome }: DashboardProps) {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [analyzeLoading, setAnalyzeLoading] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const analyzeAbortRef = useRef<AbortController | null>(null);
 
   const step: Step = useMemo(() => {
     if (result || analyzeLoading || analyzeError) return 'result';
@@ -66,9 +67,18 @@ export function Dashboard({ onHome }: DashboardProps) {
     }
   };
 
-  const handleSelectCandidate = async (candidate: CandidateImage) => {
-    if (!point) return;
+  // Selecting a date only highlights it; the analysis runs on an explicit action
+  // (heavy: ~30 s of GEE downloads + model inference per request).
+  const handleSelectCandidate = (candidate: CandidateImage) => {
     setSelectedCandidate(candidate);
+    setAnalyzeError(null);
+  };
+
+  const handleAnalyzeSelected = async () => {
+    if (!point || !selectedCandidate) return;
+    analyzeAbortRef.current?.abort();
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
     setAnalyzeLoading(true);
     setAnalyzeError(null);
     setResult(null);
@@ -76,14 +86,16 @@ export function Dashboard({ onHome }: DashboardProps) {
       // Restrict the query to the selected acquisition date.
       const res = await analyzeImage({
         ...point,
-        start_date: candidate.date,
-        end_date: addDays(candidate.date, 1),
-      });
+        start_date: selectedCandidate.date,
+        end_date: addDays(selectedCandidate.date, 1),
+      }, controller.signal);
+      if (controller.signal.aborted) return;
       setResult(res);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setAnalyzeError(err instanceof ApiError ? err.message : 'Analysis failed');
     } finally {
-      setAnalyzeLoading(false);
+      if (!controller.signal.aborted) setAnalyzeLoading(false);
     }
   };
 
@@ -137,7 +149,15 @@ export function Dashboard({ onHome }: DashboardProps) {
             />
             {searchError && <p className="dashboard__inline-error">{searchError}</p>}
             <div className="dashboard__divider" />
-            <DateSelector candidates={candidates} selectedId={selectedCandidate?.image_id ?? null} onSelect={handleSelectCandidate} loading={searchLoading} />
+            <DateSelector
+              candidates={candidates}
+              selectedId={selectedCandidate?.image_id ?? null}
+              onSelect={handleSelectCandidate}
+              onAnalyze={handleAnalyzeSelected}
+              loading={searchLoading}
+              hasSearched={hasSearched}
+              analyzing={analyzeLoading}
+            />
             <NdviPanel
               points={ndviPoints}
               modelMode={ndviMode}

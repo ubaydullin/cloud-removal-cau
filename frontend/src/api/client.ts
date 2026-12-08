@@ -43,11 +43,14 @@ export async function searchCloudyImages(params: SearchParams): Promise<SearchRe
   }
 }
 
-export async function analyzeImage(params: SearchParams): Promise<AnalyzeResponse> {
+export async function analyzeImage(params: SearchParams, signal?: AbortSignal): Promise<AnalyzeResponse> {
   try {
-    const { data } = await client.post<AnalyzeResponse>('/api/analyze', params);
+    const { data } = await client.post<AnalyzeResponse>('/api/analyze', params, { signal });
     return data;
   } catch (err) {
+    if (axios.isAxiosError(err) && err.code === 'ERR_CANCELED') {
+      throw new ApiError('Cancelled', 499);
+    }
     throw toApiError(err);
   }
 }

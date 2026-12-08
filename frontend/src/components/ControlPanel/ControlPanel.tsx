@@ -65,6 +65,7 @@ export function ControlPanel({
               value={lonInput}
               onChange={(e) => setLonInput(e.target.value)}
               onBlur={applyCoords}
+              onKeyDown={(e) => e.key === 'Enter' && applyCoords()}
             />
           </label>
           <label className="control-panel__field">
@@ -75,6 +76,7 @@ export function ControlPanel({
               value={latInput}
               onChange={(e) => setLatInput(e.target.value)}
               onBlur={applyCoords}
+              onKeyDown={(e) => e.key === 'Enter' && applyCoords()}
             />
           </label>
         </div>
