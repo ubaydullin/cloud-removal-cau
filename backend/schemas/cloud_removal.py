@@ -48,3 +48,18 @@ class AnalyzeUploadResponse(BaseModel):
     sar_img: str = Field(..., description="Base64 encoded SAR visualization")
     ground_truth_img: Optional[str] = Field(default=None, description="Not available for user uploads")
     metadata: dict = Field(..., description="Upload mode and preprocessing diagnostics")
+
+
+class NdviPoint(BaseModel):
+    date: str = Field(..., description="Acquisition date (YYYY-MM-DD)")
+    ndvi: Optional[float] = Field(None, description="Scene-mean NDVI (None if reconstruction failed)")
+    cloud_percent: float = Field(..., description="Scene cloud coverage percentage")
+    source: str = Field(..., description="observed | reconstructed_neural | reconstructed_demo_baseline | cloudy_skipped | error")
+    s1_date: Optional[str] = Field(None, description="SAR acquisition date used for reconstruction")
+    error: Optional[str] = Field(None, description="Error message when source == error")
+
+
+class NdviSeriesResponse(BaseModel):
+    status: str = Field(..., description="Request status")
+    model_mode: str = Field(..., description="neural | demo_baseline")
+    points: list[NdviPoint]

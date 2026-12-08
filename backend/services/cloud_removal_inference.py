@@ -317,7 +317,57 @@ def _baseline_reconstruct(
     return _inpaint_fill(inp, cloud)
 
 
-# ───────────────────────── Asosiy funksiya ─────────────────────────
+# ───────────────────────── 13-band predict (NDVI series) ─────────────────────────
+
+def predict_reflectance(
+    combined_15ch: np.ndarray,
+    reference: Optional[np.ndarray] = None,
+    cloud_mask: Optional[np.ndarray] = None,
+) -> tuple[np.ndarray, str]:
+    """Return a full 13-band cloud-free reflectance estimate and the mode used.
+
+    Neural mode when weights are loaded; otherwise the temporal-interpolation
+    baseline extended to all 13 bands (reference fill + spatial inpainting).
+    """
+    cloudy_s2 = combined_15ch[2:]
+    if cloud_mask is not None and cloud_mask.shape == cloudy_s2.shape[1:]:
+        cloud = _prepare_cloud_mask(cloud_mask)
+    else:
+        cloud = _estimate_cloud_mask(cloudy_s2)
+
+    if MODEL_AVAILABLE:
+        tensor = (
+            torch.tensor(combined_15ch, dtype=torch.float32)
+                 .unsqueeze(0)
+                 .to(_device)
+        )
+        with torch.no_grad():
+            pred = _model(tensor).squeeze(0).cpu().numpy()
+        return pred.astype(np.float32), "neural"
+
+    if reference is not None:
+        m = np.clip(cloud, 0.0, 1.0)[None, :, :]
+        pred = m * reference.astype(np.float32) + (1.0 - m) * cloudy_s2.astype(np.float32)
+        return pred, "demo_baseline"
+    # No reference: inpaint each band independently.
+    pred = np.empty_like(cloudy_s2, dtype=np.float32)
+    for c in range(cloudy_s2.shape[0]):
+        pred[c] = _inpaint_fill(cloudy_s2[c:c + 1].astype(np.float32), cloud)[0]
+    return pred, "demo_baseline"
+
+
+def mean_ndvi(reflectance_13: np.ndarray, cloud: Optional[np.ndarray] = None) -> float:
+    """Scene-mean NDVI from bands B8 (idx 7) and B4 (idx 3)."""
+    b8, b4 = reflectance_13[7], reflectance_13[3]
+    denom = (b8 + b4)
+    ndvi = np.where(denom > 1e-4, (b8 - b4) / np.where(denom > 1e-4, denom, 1.0), np.nan)
+    if cloud is not None:
+        clear = cloud < 0.6
+        vals = ndvi[clear]
+    else:
+        vals = ndvi.ravel()
+    vals = vals[np.isfinite(vals)]
+    return round(float(vals.mean()), 4) if vals.size else None
 
 def run_cloud_removal(
     combined_15ch: np.ndarray,

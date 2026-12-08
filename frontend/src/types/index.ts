@@ -63,6 +63,28 @@ export interface UploadAnalyzeResponse {
 
 export type AnalysisResult = AnalyzeResponse | UploadAnalyzeResponse;
 
+export interface BackendStatus {
+  gee_ready: boolean;
+  model_mode: 'neural' | 'demo_baseline';
+  weights_path: string;
+  weights_found: boolean;
+}
+
+export interface NdviPoint {
+  date: string;
+  ndvi: number | null;
+  cloud_percent: number;
+  source: string;
+  s1_date?: string;
+  error?: string;
+}
+
+export interface NdviSeriesResponse {
+  status: string;
+  model_mode: string;
+  points: NdviPoint[];
+}
+
 export type CloudSeverity = 'low' | 'medium' | 'high';
 
 export function cloudSeverity(percent: number): CloudSeverity {

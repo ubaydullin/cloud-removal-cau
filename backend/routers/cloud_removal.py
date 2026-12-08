@@ -3,9 +3,10 @@ from typing import Optional
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas.cloud_removal import (
     SearchRequest, SearchResponse,
-    AnalyzeRequest, AnalyzeResponse, AnalyzeUploadResponse
+    AnalyzeRequest, AnalyzeResponse, AnalyzeUploadResponse,
+    NdviSeriesResponse,
 )
-from services.gee_service import search_cloudy_images, load_best_pair
+from services.gee_service import search_cloudy_images, load_best_pair, compute_ndvi_series
 from services.cloud_removal_inference import run_cloud_removal, MODEL_AVAILABLE
 from image_processing.image_utils import numpy_to_base64
 from services.upload_service import prepare_upload_input, read_raster_upload
@@ -27,6 +28,24 @@ async def search(req: SearchRequest):
 
     except Exception as e:
         logger.error(f"/search error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/ndvi-series", response_model=NdviSeriesResponse)
+async def ndvi_series(req: SearchRequest):
+    """NDVI per Sentinel-2 acquisition over the range: observed for clear
+    scenes, reconstructed (neural or demo baseline) for cloudy ones."""
+    try:
+        points = compute_ndvi_series(
+            lon=req.lon, lat=req.lat,
+            start_date=req.start_date.isoformat(), end_date=req.end_date.isoformat(),
+        )
+        from services.cloud_removal_inference import MODEL_AVAILABLE as _m
+        return {"status": "success", "model_mode": "neural" if _m else "demo_baseline", "points": points}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.exception("/ndvi-series error")
         raise HTTPException(status_code=500, detail=str(e))
 
 

@@ -143,3 +143,32 @@
 
   .app-header { padding: 0 16px; }
 }
+
+.app-header__status {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.app-header__badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.app-header__badge.is-ok {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.app-header__badge.is-warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.app-header__badge.is-unknown {
+  background: #f1f5f9;
+  color: #94a3b8;
+}

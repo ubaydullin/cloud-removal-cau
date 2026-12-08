@@ -107,3 +107,26 @@
 
 .control-panel__submit:not(:disabled)::after { content: '→'; margin-left: 8px; transition: transform .18s ease; }
 .control-panel__submit:hover:not(:disabled)::after { transform: translateX(2px); }
+
+.control-panel__stages {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.control-panel__stages li::before {
+  content: '\25CB ';
+}
+
+.control-panel__stages li.is-active {
+  color: #0f766e;
+}
+
+.control-panel__stages li.is-active::before {
+  content: '\25CF ';
+}

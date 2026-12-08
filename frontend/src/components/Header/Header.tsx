@@ -1,3 +1,4 @@
+import type { BackendStatus } from '../../types';
 import './Header.css';
 
 export type Step = 'locate' | 'select' | 'result';
@@ -5,6 +6,7 @@ export type Step = 'locate' | 'select' | 'result';
 interface HeaderProps {
   activeStep: Step;
   onHome: () => void;
+  status?: BackendStatus | null;
 }
 
 const STEPS: { id: Step; label: string; index: string }[] = [
@@ -13,8 +15,10 @@ const STEPS: { id: Step; label: string; index: string }[] = [
   { id: 'result', label: 'Compare output', index: '03' },
 ];
 
-export function Header({ activeStep, onHome }: HeaderProps) {
+export function Header({ activeStep, onHome, status }: HeaderProps) {
   const activeIndex = STEPS.findIndex((s) => s.id === activeStep);
+  const neural = status?.model_mode === 'neural';
+  const gee = status?.gee_ready;
 
   return (
     <header className="app-header">
@@ -40,6 +44,28 @@ export function Header({ activeStep, onHome }: HeaderProps) {
           </li>
         ))}
       </ol>
+
+      <div className="app-header__status" aria-live="polite">
+        <span
+          className={'app-header__badge ' + (status ? (gee ? 'is-ok' : 'is-warn') : 'is-unknown')}
+          title={gee ? 'Earth Engine connected' : 'Earth Engine not connected — upload mode only'}
+        >
+          {status ? (gee ? 'GEE · connected' : 'GEE · offline') : 'GEE · …'}
+        </span>
+        <span
+          className={'app-header__badge ' + (status ? (neural ? 'is-ok' : 'is-warn') : 'is-unknown')}
+          title={neural
+            ? 'Fine-tuned Attention U-Net weights loaded'
+            : 'No trained checkpoint found — classical temporal-interpolation baseline is used'}
+        >
+          {status
+            ? neural
+              ? 'Model · neural U-Net'
+              : 'Model · demo baseline'
+            : 'Model · …'}
+        </span>
+      </div>
+
       <button className="app-header__home" type="button" onClick={onHome}>Overview</button>
     </header>
   );

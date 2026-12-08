@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Header } from '../components/Header/Header';
 import type { Step } from '../components/Header/Header';
 import { MapView } from '../components/MapView/MapView';
@@ -6,8 +6,9 @@ import { ControlPanel } from '../components/ControlPanel/ControlPanel';
 import { UploadPanel } from '../components/UploadPanel/UploadPanel';
 import { DateSelector } from '../components/DateSelector/DateSelector';
 import { ResultComparison } from '../components/ResultComparison/ResultComparison';
-import { searchCloudyImages, analyzeImage, analyzeUpload, ApiError } from '../api/client';
-import type { LocationPoint, CandidateImage, AnalysisResult } from '../types';
+import { NdviPanel } from '../components/NdviPanel/NdviPanel';
+import { searchCloudyImages, analyzeImage, analyzeUpload, getBackendStatus, fetchNdviSeries, ApiError } from '../api/client';
+import type { LocationPoint, CandidateImage, AnalysisResult, BackendStatus, NdviPoint } from '../types';
 import { addDays, todayStr, monthsAgoStr } from '../utils/date';
 import './Dashboard.css';
 
@@ -20,6 +21,16 @@ export function Dashboard({ onHome }: DashboardProps) {
   const [point, setPoint] = useState<LocationPoint | null>(null);
   const [startDate, setStartDate] = useState(monthsAgoStr(6));
   const [endDate, setEndDate] = useState(todayStr());
+  const [status, setStatus] = useState<BackendStatus | null>(null);
+
+  const [ndviPoints, setNdviPoints] = useState<NdviPoint[]>([]);
+  const [ndviMode, setNdviMode] = useState('demo_baseline');
+  const [ndviLoading, setNdviLoading] = useState(false);
+  const [ndviError, setNdviError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getBackendStatus().then(setStatus).catch(() => setStatus(null));
+  }, []);
 
   const [candidates, setCandidates] = useState<CandidateImage[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -89,6 +100,21 @@ export function Dashboard({ onHome }: DashboardProps) {
     }
   };
 
+  const handleBuildNdvi = async () => {
+    if (!point) return;
+    setNdviLoading(true);
+    setNdviError(null);
+    try {
+      const res = await fetchNdviSeries({ ...point, start_date: startDate, end_date: endDate });
+      setNdviPoints(res.points);
+      setNdviMode(res.model_mode);
+    } catch (err) {
+      setNdviError(err instanceof ApiError ? err.message : 'NDVI series failed');
+    } finally {
+      setNdviLoading(false);
+    }
+  };
+
   const switchMode = (mode: 'location' | 'upload') => {
     setInputMode(mode);
     setAnalyzeError(null);
@@ -96,7 +122,7 @@ export function Dashboard({ onHome }: DashboardProps) {
 
   return (
     <div className="dashboard">
-      <Header activeStep={step} onHome={onHome} />
+      <Header activeStep={step} onHome={onHome} status={status} />
       <div className="dashboard__body">
         <aside className="dashboard__panel dashboard__panel--left">
           <div className="dashboard__mode-tabs" role="tablist" aria-label="Analysis input mode">
@@ -112,6 +138,14 @@ export function Dashboard({ onHome }: DashboardProps) {
             {searchError && <p className="dashboard__inline-error">{searchError}</p>}
             <div className="dashboard__divider" />
             <DateSelector candidates={candidates} selectedId={selectedCandidate?.image_id ?? null} onSelect={handleSelectCandidate} loading={searchLoading} />
+            <NdviPanel
+              points={ndviPoints}
+              modelMode={ndviMode}
+              loading={ndviLoading}
+              error={ndviError}
+              onBuild={handleBuildNdvi}
+              canBuild={Boolean(point) && !ndviLoading}
+            />
           </> : <UploadPanel loading={analyzeLoading} error={analyzeError} onSubmit={handleUpload} />}
         </aside>
 

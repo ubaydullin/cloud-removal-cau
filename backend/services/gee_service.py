@@ -1,5 +1,6 @@
 import logging
 import io
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -17,6 +18,22 @@ from services.preprocessing import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Simple in-memory TTL cache for expensive GEE round-trips (per-process).
+_CACHE: dict[tuple, tuple[float, object]] = {}
+_CACHE_TTL_SECONDS = 600
+
+
+def _cache_get(key: tuple):
+    hit = _CACHE.get(key)
+    if hit and (time.time() - hit[0]) < _CACHE_TTL_SECONDS:
+        return hit[1]
+    _CACHE.pop(key, None)
+    return None
+
+
+def _cache_put(key: tuple, value: object) -> None:
+    _CACHE[key] = (time.time(), value)
 
 def init_gee() -> None:
     """Authenticate with Earth Engine.
@@ -204,6 +221,7 @@ def _find_reference_s2(
     region: ee.Geometry,
     cloudy_date: datetime,
     target_crs: str,
+    exclude_index: Optional[str] = None,
 ) -> tuple[np.ndarray, datetime, float]:
     """Find a low-cloud S2 image near the cloudy acquisition as a GT proxy."""
     window = settings.reference_date_window
@@ -216,6 +234,9 @@ def _find_reference_s2(
           .filterDate(start, end)
           .sort('CLOUDY_PIXEL_PERCENTAGE', True)
     )
+    if exclude_index:
+        # Never hand back the cloudy target itself as "ground truth".
+        collection = collection.filter(ee.Filter.neq('system:index', exclude_index))
 
     if collection.size().getInfo() == 0:
         raise ValueError(
@@ -273,6 +294,18 @@ def _select_cloud_diversity(candidates: list[dict], limit: int) -> list[dict]:
 
 
 def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str) -> list[dict]:
+    """List candidate cloudy S2 acquisitions for the ROI.
+
+    Fast path: cloud coverage is read from the scene metadata
+    (CLOUDY_PIXEL_PERCENTAGE) inside a single Earth Engine request instead of
+    one round-trip per candidate. Results are cached for 10 minutes.
+    """
+    cache_key = ("search", round(lon, 4), round(lat, 4), start_date, end_date)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        logger.info("search cache hit for %s", cache_key)
+        return cached
+
     region = _get_region(lon, lat)
 
     collection = (
@@ -285,26 +318,121 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
         .limit(settings.candidate_pool_size)
     )
 
+    # Single getInfo: id, date and scene-level cloud metadata per candidate.
     features = collection.getInfo()['features']
     candidates = []
-
     for item in features:
         props = item['properties']
         date_ms = props.get('system:time_start', 0)
-        date = datetime.utcfromtimestamp(date_ms / 1000).strftime('%Y-%m-%d')
-
         candidates.append({
-            'date': date,
-            # Cloud coverage for the model ROI, not the full granule.
-            'cloud_percent': _cloud_mask_percent(ee.Image(item['id']), region),
+            'date': datetime.utcfromtimestamp(date_ms / 1000).strftime('%Y-%m-%d'),
+            'cloud_percent': round(float(props.get('CLOUDY_PIXEL_PERCENTAGE', 0)), 1),
             'image_id': item['id'],
-            'thumbnail_url': _thumbnail_url(item['id'], region)
+            'thumbnail_url': _thumbnail_url(item['id'], region),
         })
 
     candidates = _select_cloud_diversity(candidates, settings.max_candidates)
+    _cache_put(cache_key, candidates)
 
-    logger.info(f"Found {len(candidates)} candidates for lon={lon}, lat={lat}")
+    logger.info("Found %d candidates for lon=%s, lat=%s (metadata-based)", len(candidates), lon, lat)
     return candidates
+
+def compute_ndvi_series(
+    lon: float,
+    lat: float,
+    start_date: str,
+    end_date: str,
+    max_reconstruct: int = 4,
+) -> list[dict]:
+    """NDVI per S2 acquisition over the range.
+
+    Clear acquisitions (scene cloud <= 20%) are observed directly; cloudy ones
+    are reconstructed with the model core (or demo baseline) and their NDVI is
+    derived from the prediction. Results cached for 10 minutes.
+    """
+    cache_key = ("ndvi", round(lon, 4), round(lat, 4), start_date, end_date, max_reconstruct)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    from services.cloud_removal_inference import predict_reflectance, mean_ndvi
+    from services.preprocessing import insert_zero_b10, normalize_s2
+
+    region = _get_region(lon, lat)
+    target_crs = _utm_epsg_from_lon_lat(lon, lat)
+
+    collection = (
+        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+          .filterBounds(region)
+          .filterDate(start_date, end_date)
+          .sort('system:time_start')
+    )
+    features = collection.getInfo()['features']
+    if not features:
+        raise ValueError("No Sentinel-2 acquisitions in the requested range.")
+
+    # Classify by scene metadata first (no extra requests).
+    items = []
+    for item in features:
+        props = item['properties']
+        items.append({
+            'id': item['id'],
+            'date': datetime.utcfromtimestamp(props.get('system:time_start', 0) / 1000),
+            'cloud': float(props.get('CLOUDY_PIXEL_PERCENTAGE', 100)),
+        })
+    cloudy = sorted([it for it in items if it['cloud'] > 20], key=lambda x: -x['cloud'])
+    reconstruct_ids = {it['id'] for it in cloudy[:max_reconstruct]}
+
+    points: list[dict] = []
+    for it in items:
+        point = {'date': it['date'].strftime('%Y-%m-%d'),
+                 'cloud_percent': round(it['cloud'], 1),
+                 'source': None, 'ndvi': None}
+        try:
+            image = ee.Image(it['id'])
+            if it['id'] in reconstruct_ids:
+                # Reconstruct: cloudy S2 + nearest S1 + nearest clear reference.
+                s2_raw_12 = _ee_to_numpy(
+                    _reproject_s2(image, target_crs), region,
+                    expected_bands=S2_SOURCE_BANDS, request_name="NDVI cloudy S2",
+                )
+                s2_raw = insert_zero_b10(s2_raw_12)
+                s1_image, s1_date, _meta = _find_s1_image(region, it['date'], target_crs)
+                s1_raw = _ee_to_numpy(
+                    _reproject_s1(s1_image, target_crs), region,
+                    expected_bands=S1_BANDS, request_name="NDVI S1",
+                )
+                combined, _diag = preprocess_model_input(s1_raw, s2_raw)
+                reference_arr, _ref_date, _ref_cloud = _find_reference_s2(
+                    region, it['date'], target_crs, exclude_index=it['id']
+                )
+                cloud_prob = _cloud_probability_array(image, region, target_crs)
+                cloud_mask = (cloud_prob >= settings.cloud_probability_threshold).astype(np.float32)
+                pred13, mode = predict_reflectance(combined, reference_arr, cloud_mask)
+                point['ndvi'] = mean_ndvi(pred13, cloud_mask)
+                point['source'] = 'reconstructed_' + mode
+                point['s1_date'] = s1_date.strftime('%Y-%m-%d')
+            elif it['cloud'] <= 20:
+                s2_raw_12 = _ee_to_numpy(
+                    _reproject_s2(image, target_crs), region,
+                    expected_bands=S2_SOURCE_BANDS, request_name="NDVI observed S2",
+                )
+                s2_raw = insert_zero_b10(s2_raw_12)
+                obs = normalize_s2(s2_raw)
+                point['ndvi'] = mean_ndvi(obs)
+                point['source'] = 'observed'
+            else:
+                point['source'] = 'cloudy_skipped'
+        except Exception as exc:
+            logger.warning("NDVI point failed for %s: %s", point['date'], exc)
+            point['source'] = 'error'
+            point['error'] = str(exc)[:200]
+        points.append(point)
+        logger.info("NDVI %s: %s (%s)", point['date'], point['ndvi'], point['source'])
+
+    _cache_put(cache_key, points)
+    return points
+
 
 def load_best_pair(
     lon: float,
@@ -361,7 +489,7 @@ def load_best_pair(
     )
     combined, _diagnostics = preprocess_model_input(s1_raw, s2_raw)
     reference_arr, reference_date, reference_cloud = _find_reference_s2(
-        region, s2_date, target_crs
+        region, s2_date, target_crs, exclude_index=s2_source.get('system:index')
     )
 
     metadata = {

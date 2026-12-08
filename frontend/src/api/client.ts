@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { SearchParams, SearchResponse, AnalyzeResponse, UploadAnalyzeResponse } from '../types';
+import type { SearchParams, SearchResponse, AnalyzeResponse, UploadAnalyzeResponse, BackendStatus, NdviSeriesResponse } from '../types';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
@@ -60,6 +60,26 @@ export async function analyzeUpload(files: { combined?: File; sar?: File; s2?: F
   try {
     // Do not set Content-Type manually; Axios adds the multipart boundary.
     const { data } = await client.post<UploadAnalyzeResponse>('/api/analyze-upload', form);
+    return data;
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function getBackendStatus(): Promise<BackendStatus> {
+  try {
+    const { data } = await client.get<BackendStatus>('/api/status');
+    return data;
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function fetchNdviSeries(params: SearchParams): Promise<NdviSeriesResponse> {
+  try {
+    const { data } = await client.post<NdviSeriesResponse>('/api/ndvi-series', params, {
+      timeout: 600_000, // reconstruction of up to 4 cloudy dates is slow.
+    });
     return data;
   } catch (err) {
     throw toApiError(err);
