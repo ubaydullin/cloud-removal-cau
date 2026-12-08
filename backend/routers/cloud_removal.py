@@ -6,7 +6,7 @@ from schemas.cloud_removal import (
     AnalyzeRequest, AnalyzeResponse, AnalyzeUploadResponse
 )
 from services.gee_service import search_cloudy_images, load_best_pair
-from services.cloud_removal_inference import run_cloud_removal
+from services.cloud_removal_inference import run_cloud_removal, MODEL_AVAILABLE
 from image_processing.image_utils import numpy_to_base64
 from services.upload_service import prepare_upload_input, read_raster_upload
 
@@ -47,7 +47,7 @@ async def analyze(req: AnalyzeRequest):
             "cleaned_img": result['cleaned_b64'],
             "sar_img":     numpy_to_base64(result['sar_rgb']),
             "ground_truth_img": result['reference_b64'],
-            "metadata":    metadata
+            "metadata":    {**metadata, "model_mode": result['mode']}
         }
 
     except Exception as e:
@@ -89,7 +89,7 @@ async def analyze_upload(
             "cleaned_img": result["cleaned_b64"],
             "sar_img":     numpy_to_base64(result["sar_rgb"]),
             "ground_truth_img": None,
-            "metadata": diagnostics,
+            "metadata": {**diagnostics, "model_mode": result["mode"]},
         }
     except Exception as exc:
         logger.exception("/analyze-upload inference error")

@@ -19,4 +19,4 @@ venv/
 .idea/
 
 # OS
-.DS_Store
+.DS_Storedemo_data/

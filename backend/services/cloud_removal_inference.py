@@ -23,6 +23,11 @@ _model = UNetAttention(
     out_ch=settings.model_out_ch
 ).to(_device)
 
+# Demo mode: when the trained checkpoint is unavailable the pipeline still runs
+# end-to-end using the classical temporal-interpolation baseline
+# (proposal Table 5.1, baseline row "Linear temporal interpolation").
+MODEL_AVAILABLE = False
+
 
 # ───────────────────────── Model yuklash ─────────────────────────
 
@@ -92,6 +97,14 @@ def _load_model_weights() -> None:
         logger.info(
             f"Checkpoint yuklandi: {len(compatible_state_dict)}/{len(model_state_dict)} ta layer moslashtirildi")
 
+    except FileNotFoundError as exc:
+        logger.warning(
+            "Checkpoint not found at '%s' — starting in DEMO mode "
+            "(classical temporal-interpolation baseline). "
+            "Drop the trained .pth into this path and restart to enable the neural model.",
+            settings.model_weights_path,
+        )
+        raise FileNotFoundError from exc
     except Exception as exc:
         raise RuntimeError(
             f"Failed to load a compatible {settings.model_in_ch}→"
@@ -100,11 +113,21 @@ def _load_model_weights() -> None:
         ) from exc
 
 
-_load_model_weights()
-_model.eval()
+try:
+    _load_model_weights()
+    MODEL_AVAILABLE = True
+except FileNotFoundError:
+    MODEL_AVAILABLE = False
+except Exception:
+    logger.exception("Checkpoint loading failed — falling back to DEMO baseline")
+    MODEL_AVAILABLE = False
+
+if MODEL_AVAILABLE:
+    _model.eval()
 
 logger.info(
-    "Model loaded from %s → device: %s, channels: %s→%s",
+    "Inference mode: %s | checkpoint=%s → device: %s, channels: %s→%s",
+    "neural (Attention U-Net)" if MODEL_AVAILABLE else "DEMO baseline",
     settings.model_weights_path,
     _device,
     settings.model_in_ch,
@@ -248,6 +271,52 @@ def _to_b64(pil: Image.Image) -> str:
     return _B64_PREFIX + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+# ───────────────────────── DEMO baseline (без весов) ─────────────────────────
+
+def _inpaint_fill(img: np.ndarray, mask: np.ndarray, iterations: int = 40) -> np.ndarray:
+    """Iterative masked diffusion fill for (3, H, W) RGB — fallback when no
+    reference image exists (upload path). Cloudy pixels are filled by repeated
+    neighbourhood averaging, a crude but dependency-free inpainting baseline."""
+    filled = img.copy()
+    hole = mask > 0.5
+    if not hole.any():
+        return filled
+    for it in range(iterations):
+        known = ~hole
+        acc = np.zeros_like(filled)
+        cnt = np.zeros((1, filled.shape[1], filled.shape[2]), dtype=np.float32)
+        for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            shifted = np.roll(filled, (dy, dx), axis=(1, 2))
+            valid = np.roll(known.astype(np.float32), (dy, dx), axis=(1, 2))
+            acc += shifted * valid
+            cnt += valid
+        fill_now = hole & (cnt[0] > 0)
+        if not fill_now.any():
+            break
+        for c in range(3):
+            filled[c][fill_now] = (acc[c][fill_now] / cnt[0][fill_now])
+        hole = ~(np.isfinite(filled[0]) & known)
+        if it % 10 == 9:  # light smoothing pass to stabilise
+            filled[:, 1:-1, :] = 0.5 * filled[:, 1:-1, :] + 0.25 * (
+                filled[:, :-2, :] + filled[:, 2:, :])
+    return np.clip(filled, 0.0, 1.0)
+
+
+def _baseline_reconstruct(
+    cloudy_s2: np.ndarray,
+    reference: Optional[np.ndarray],
+    cloud: np.ndarray,
+) -> np.ndarray:
+    """Classical temporal-interpolation baseline: fill cloudy pixels from the
+    nearest clear acquisition; inpaint spatially when no reference is available."""
+    inp = cloudy_s2[_RGB_IDX].astype(np.float32)
+    if reference is not None:
+        ref = reference[_RGB_IDX].astype(np.float32)
+        m = np.clip(cloud, 0.0, 1.0)[None, :, :]
+        return m * ref + (1.0 - m) * inp
+    return _inpaint_fill(inp, cloud)
+
+
 # ───────────────────────── Asosiy funksiya ─────────────────────────
 
 def run_cloud_removal(
@@ -261,13 +330,9 @@ def run_cloud_removal(
              .to(_device)
     )
 
-    with torch.no_grad():
-        pred = _model(tensor).squeeze(0).cpu().numpy()          # (13, H, W)
-
     cloudy_s2 = combined_15ch[2:]                               # (13, H, W)
 
     inp_rgb = cloudy_s2[_RGB_IDX].astype(np.float32)            # (3, H, W)
-    out_rgb = pred[_RGB_IDX].astype(np.float32)
 
     if cloud_mask is not None and cloud_mask.shape == inp_rgb.shape[1:]:
         cloud = _prepare_cloud_mask(cloud_mask)
@@ -275,6 +340,15 @@ def run_cloud_removal(
     else:
         cloud = _estimate_cloud_mask(cloudy_s2)
         logger.info("Using estimated cloud mask, fraction: %.3f", float(cloud.mean()))
+
+    if MODEL_AVAILABLE:
+        with torch.no_grad():
+            pred = _model(tensor).squeeze(0).cpu().numpy()      # (13, H, W)
+        out_rgb = pred[_RGB_IDX].astype(np.float32)
+        mode = "neural"
+    else:
+        out_rgb = _baseline_reconstruct(cloudy_s2, reference, cloud)
+        mode = "demo_baseline"
 
     # 1) Ranglarni bulutsiz joylardagi asl ranglarga moslash (xira/bej tusni yo'qotadi)
     if CALIBRATE_COLORS:
@@ -294,6 +368,7 @@ def run_cloud_removal(
         'cleaned_b64': _to_b64(_render(out_rgb, sharpen=True)),
         'sar_rgb':     to_sar_rgb(combined_15ch[:2]),
         'reference_b64': None,
+        'mode': mode,
     }
     if reference is not None:
         result['reference_b64'] = _to_b64(_render(reference[_RGB_IDX], sharpen=False))

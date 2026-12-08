@@ -3,6 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     gee_key_path: str
+    gee_project_id: str = ""
     model_weights_path: str = "backend/weights/finetuned_uzbekistan_v_final_changed_loss.pth"
 
     model_config = {

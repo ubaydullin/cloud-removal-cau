@@ -16,14 +16,20 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _gee_ready
     logger.info("Server starting...")
+    _gee_ready = False
     try:
         init_gee()
+        _gee_ready = True
     except Exception:
         logger.exception("GEE initialization failed; upload inference remains available")
     logger.info("Server ready")
     yield
     logger.info("Server shutting down")
+
+
+_gee_ready = False
 
 
 app = FastAPI(
@@ -61,6 +67,19 @@ def root():
 @app.get("/health", tags=["Health"])
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/status", tags=["Health"])
+def status():
+    """Runtime capabilities: which inference mode and data source are active."""
+    from pathlib import Path
+    from services.cloud_removal_inference import MODEL_AVAILABLE
+    return {
+        "gee_ready": _gee_ready,
+        "model_mode": "neural" if MODEL_AVAILABLE else "demo_baseline",
+        "weights_path": settings.model_weights_path,
+        "weights_found": Path(settings.model_weights_path).exists(),
+    }
 
 
 if __name__ == "__main__":

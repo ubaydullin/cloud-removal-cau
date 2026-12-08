@@ -1,6 +1,7 @@
 import logging
 import io
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Optional
 import ee
 import numpy as np
@@ -18,9 +19,26 @@ from services.preprocessing import (
 logger = logging.getLogger(__name__)
 
 def init_gee() -> None:
-    credentials = ee.ServiceAccountCredentials(email=None, key_file=settings.gee_key_path)
-    ee.Initialize(credentials)
-    logger.info("GEE initialized successfully")
+    """Authenticate with Earth Engine.
+
+    Prefers a service-account JSON key; falls back to persisted user OAuth
+    credentials (from `earthengine authenticate`), which is the recommended
+    setup for local development without downloadable keys.
+    """
+    key_path = Path(settings.gee_key_path)
+    if key_path.exists():
+        credentials = ee.ServiceAccountCredentials(email=None, key_file=settings.gee_key_path)
+        ee.Initialize(credentials)
+        logger.info("GEE initialized successfully (service account)")
+        return
+    if not settings.gee_project_id:
+        raise ValueError(
+            "No GEE key file and no gee_project_id set. Either place a service-account "
+            "JSON at the configured gee_key_path or run `earthengine authenticate` "
+            "and set GEE_PROJECT_ID in .env."
+        )
+    ee.Initialize(project=settings.gee_project_id)
+    logger.info("GEE initialized successfully (user OAuth credentials, project=%s)", settings.gee_project_id)
 
 
 def _get_region(lon: float, lat: float) -> ee.Geometry:
