@@ -215,3 +215,28 @@
   .stage-result__grid { grid-template-columns: 1fr; }
   .stage-locate__panel { width: min(360px, calc(100vw - 32px)); }
 }
+
+/* hint sits to the RIGHT of the floating panel, not overlapping it */
+.stage-locate__hint {
+  left: auto;
+  right: 24px;
+  bottom: 24px;
+  z-index: 900;
+}
+
+.advanced-link {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.advanced-link:hover { color: var(--text-secondary); }

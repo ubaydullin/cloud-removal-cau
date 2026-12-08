@@ -156,29 +156,33 @@ export function Dashboard({ onHome }: DashboardProps) {
             </div>
             <div className="stage-locate__panel">
               <div className="dashboard__panel">
-                <div className="dashboard__mode-tabs" role="tablist" aria-label="Analysis input mode">
-                  <button className={inputMode === 'location' ? 'is-active' : ''} onClick={() => switchMode('location')}>Search by location</button>
-                  <button className={inputMode === 'upload' ? 'is-active' : ''} onClick={() => switchMode('upload')}>Upload my own data</button>
-                </div>
                 {inputMode === 'location' ? (
-                  <ControlPanel
-                    point={point} startDate={startDate} endDate={endDate}
-                    onStartDateChange={setStartDate} onEndDateChange={setEndDate}
-                    onPointChange={setPoint} onSearch={handleSearch} loading={searchLoading}
-                  />
+                  <>
+                    <ControlPanel
+                      point={point} startDate={startDate} endDate={endDate}
+                      onStartDateChange={setStartDate} onEndDateChange={setEndDate}
+                      onPointChange={setPoint} onSearch={handleSearch} loading={searchLoading}
+                    />
+                    {searchError && <p className="dashboard__inline-error">{searchError}</p>}
+                    <button
+                      className="advanced-link"
+                      type="button"
+                      onClick={() => switchMode('upload')}
+                      title="Offline demo mode: run the model on your own preprocessed rasters, no satellite connection needed"
+                    >
+                      Advanced: analyze custom raster files (.npy / GeoTIFF)
+                    </button>
+                  </>
                 ) : (
                   <UploadPanel loading={analyzeLoading} error={analyzeError} onSubmit={handleUpload} />
                 )}
-                {inputMode === 'location' && searchError && (
-                  <p className="dashboard__inline-error">{searchError}</p>
-                )}
               </div>
-              <p className="stage-locate__hint">
-                {point
-                  ? `Point selected (${point.lat.toFixed(3)}, ${point.lon.toFixed(3)}) — set the season and search.`
-                  : 'Step 01 — click the map to place the analysis point, or enter coordinates.'}
-              </p>
             </div>
+            <p className="stage-locate__hint">
+              {point
+                ? `Point selected (${point.lat.toFixed(3)}, ${point.lon.toFixed(3)}) — set the season and search.`
+                : 'Step 01 — click the map to place the analysis point, or enter coordinates.'}
+            </p>
           </section>
         )}
 
@@ -213,7 +217,7 @@ export function Dashboard({ onHome }: DashboardProps) {
             <div className="stage-result__head">
               <button className="stage-back" onClick={() => goTo('select')}>← Step 02</button>
               <div>
-                <h2 className="stage-title">Comparison &amp; season curve</h2>
+                <h2 className="stage-title">Before / after &amp; season curve</h2>
                 <p className="stage-subtitle">
                   {selectedCandidate
                     ? `Target date ${selectedCandidate.date} · ${selectedCandidate.cloud_percent.toFixed(1)}% cloud · reconstructed with the ${status?.model_mode === 'neural' ? 'neural model' : 'demo baseline'}`

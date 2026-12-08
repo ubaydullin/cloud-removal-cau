@@ -68,7 +68,7 @@ export function DateSelector({ candidates, selectedId, onSelect, onAnalyze, load
               <div className="date-card__meta">
                 <span className="date-card__date">{c.date}</span>
                 <span className={`date-card__badge date-card__badge--${severity}`}>
-                  {c.cloud_percent.toFixed(1)}% cloud in patch
+                  {c.cloud_percent.toFixed(1)}% cloud cover
                 </span>
               </div>
             </button>
@@ -85,7 +85,7 @@ export function DateSelector({ candidates, selectedId, onSelect, onAnalyze, load
           ? 'Running inference…'
           : selected
             ? `Analyze ${selected.date} →`
-            : 'Select a date to analyze'}
+            : 'Select a date above, then analyze'}
       </button>
     </div>
   );

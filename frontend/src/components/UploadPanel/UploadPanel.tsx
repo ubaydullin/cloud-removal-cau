@@ -73,11 +73,14 @@ export function UploadPanel({ loading, error, onSubmit }: UploadPanelProps) {
   return (
     <div className="upload-panel">
       <section className="upload-panel__section">
-        <h2 className="upload-panel__title">Upload model input</h2>
-        <p className="upload-panel__hint">Use raw, non-normalized SAR dB and Sentinel-2 values. Supported formats: .npy, .tif, .tiff.</p>
+        <h2 className="upload-panel__title">Bring your own data (offline demo mode)</h2>
+        <p className="upload-panel__hint">
+          Run the model on your own preprocessed rasters — no satellite connection needed. Use raw,
+          non-normalized SAR dB and Sentinel-2 values. Supported formats: .npy, .tif, .tiff.
+        </p>
         <div className="upload-panel__switch" role="radiogroup" aria-label="Upload arrangement">
-          <button type="button" className={kind === 'combined' ? 'is-active' : ''} onClick={() => setKind('combined')}>One 15-band file</button>
-          <button type="button" className={kind === 'separate' ? 'is-active' : ''} onClick={() => setKind('separate')}>Separate SAR + S2</button>
+          <button type="button" className={kind === 'combined' ? 'is-active' : ''} onClick={() => setKind('combined')}>One combined file (15 bands)</button>
+          <button type="button" className={kind === 'separate' ? 'is-active' : ''} onClick={() => setKind('separate')}>Two files: radar + optical</button>
         </div>
       </section>
 
@@ -97,7 +100,7 @@ export function UploadPanel({ loading, error, onSubmit }: UploadPanelProps) {
         disabled={!valid || loading}
         onClick={() => onSubmit(kind === 'combined' ? { combined: combined! } : { sar: sar!, s2: s2! })}
       >
-        {loading ? 'Running inference…' : 'Run uploaded data'}
+        {loading ? 'Running inference…' : 'Run model on my files'}
       </button>
     </div>
   );

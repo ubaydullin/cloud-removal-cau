@@ -186,3 +186,56 @@ button.app-header__step:disabled {
   cursor: default;
   opacity: 0.55;
 }
+
+/* --- status chips instead of traffic-light badges --- */
+.app-header__badge {
+  padding: 5px 10px 5px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-header__badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.app-header__badge.is-ok {
+  color: #5de3ae;
+  border-color: rgba(93, 227, 174, 0.35);
+  background: rgba(93, 227, 174, 0.07);
+}
+
+.app-header__badge.is-warn {
+  color: #e3b45d;
+  border-color: rgba(227, 180, 93, 0.35);
+  background: rgba(227, 180, 93, 0.07);
+}
+
+.app-header__badge.is-unknown {
+  color: var(--text-tertiary);
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.app-header__status { gap: 10px; margin-right: 12px; }
+
+/* leaf mark readability */
+.app-header__mark { color: #7eedbf; }
+.app-header__mark svg { stroke-width: 1.8; }
+
+/* step separators visible */
+.app-header__step { opacity: 1; color: var(--text-secondary); }
+.app-header__step:not(:last-child)::after { width: 36px; background: #3d4f4e; }
+.app-header__step.is-done:not(:last-child)::after { background: rgba(93, 227, 174, 0.4); }
+.app-header__step.is-active { color: var(--text-primary); }
+.app-header__step.is-reachable:not(.is-active):not(.is-done) { opacity: 1; }

@@ -78,7 +78,9 @@ export function NdviPanel({ points, modelMode, loading, error, onBuild, canBuild
   return (
     <section className="ndvi-panel">
       <div className="ndvi-panel__head">
-        <h3>NDVI season curve</h3>
+        <h3 title="NDVI — Normalized Difference Vegetation Index, a standard measure of plant health">
+          Vegetation index (NDVI) season curve
+        </h3>
         <p className="ndvi-panel__hint">
           Observed NDVI for clear acquisitions; cloudy dates are filled by the{' '}
           {modelMode === 'neural' ? 'fine-tuned neural model' : 'demo baseline'} — exactly the
@@ -101,7 +103,7 @@ export function NdviPanel({ points, modelMode, loading, error, onBuild, canBuild
 
       {!loading && !error && points.length === 0 && (
         <button className="ndvi-panel__build" type="button" onClick={onBuild} disabled={!canBuild}>
-          Build NDVI season curve
+          Build season curve (~1–3 min)
         </button>
       )}
 

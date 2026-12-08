@@ -58,10 +58,11 @@ export function ControlPanel({
         </p>
         <div className="control-panel__coords">
           <label className="control-panel__field">
-            <span>Lon</span>
+            <span>Longitude</span>
             <input
               type="number"
               step="0.000001"
+              placeholder="69.240"
               value={lonInput}
               onChange={(e) => setLonInput(e.target.value)}
               onBlur={applyCoords}
@@ -69,10 +70,11 @@ export function ControlPanel({
             />
           </label>
           <label className="control-panel__field">
-            <span>Lat</span>
+            <span>Latitude</span>
             <input
               type="number"
               step="0.000001"
+              placeholder="40.450"
               value={latInput}
               onChange={(e) => setLatInput(e.target.value)}
               onBlur={applyCoords}
@@ -112,7 +114,11 @@ export function ControlPanel({
         onClick={onSearch}
         disabled={!point || loading || Boolean(dateRangeInvalid)}
       >
-        {loading ? 'Searching…' : 'Find Sentinel-2 images'}
+        {loading
+          ? 'Searching…'
+          : point
+            ? 'Find cloudy satellite images'
+            : 'Select a point on the map first'}
       </button>
       {loading && (
         <ol className="control-panel__stages" aria-live="polite">

@@ -35,3 +35,13 @@
 .landing__footer { display:flex; justify-content:space-between; gap:20px; padding:25px 0 36px; border-top:1px solid var(--border); color:var(--text-tertiary); font-size:12px; }
 @media (max-width:850px) { .landing__hero { grid-template-columns:1fr; gap:52px; padding:78px 0; }.landing__cards { grid-template-columns:1fr; }.landing__cards article { min-height:0; }.landing__cards h3 { margin-top:25px; } }
 @media (max-width:560px) { .landing__container, .landing__header { width:calc(100% - 32px); }.landing__header { height:66px; }.landing__brand small { display:none; }.landing__hero { padding:63px 0; }.landing h1 { font-size:43px; }.landing__lede { font-size:15px; }.landing__workflow-panel { margin:0 -3px; }.landing__section { padding:64px 0; }.landing__footer { display:block; }.landing__footer span + span { display:block; margin-top:8px; } }
+
+/* design-review fixes */
+.landing h1 { font-size: clamp(40px, 4.6vw, 60px); line-height: 1.07; letter-spacing: -0.04em; }
+.landing__hero { padding: 96px 0 72px; }
+.landing__button--primary { min-height: 50px; padding: 0 24px; font-size: 14px; border-radius: 10px; }
+.landing__button.landing__nav-action {
+  background: transparent;
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}

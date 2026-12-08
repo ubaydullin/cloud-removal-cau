@@ -130,3 +130,43 @@
 .control-panel__stages li.is-active::before {
   content: '\25CF ';
 }
+
+/* Floating panel on the map: guarantee the search button is fully visible. */
+.stage-locate__panel .control-panel {
+  padding-bottom: 18px;
+}
+
+.control-panel__submit {
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 13.5px;
+}
+
+/* --- readability fixes from design review --- */
+.control-panel__field span {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.control-panel__field input::placeholder {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+
+.control-panel__field input {
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.control-panel__coords { gap: 10px; }
+
+.control-panel__submit:disabled {
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1px dashed var(--border-strong);
+  box-shadow: none;
+}
