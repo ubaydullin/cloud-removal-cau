@@ -7,6 +7,8 @@ interface HeaderProps {
   activeStep: Step;
   onHome: () => void;
   status?: BackendStatus | null;
+  onStepClick?: (step: Step) => void;
+  maxReached?: Step;
 }
 
 const STEPS: { id: Step; label: string; index: string }[] = [
@@ -15,7 +17,9 @@ const STEPS: { id: Step; label: string; index: string }[] = [
   { id: 'result', label: 'Compare output', index: '03' },
 ];
 
-export function Header({ activeStep, onHome, status }: HeaderProps) {
+const ORDER: Record<Step, number> = { locate: 0, select: 1, result: 2 };
+
+export function Header({ activeStep, onHome, status, onStepClick, maxReached = 'locate' }: HeaderProps) {
   const activeIndex = STEPS.findIndex((s) => s.id === activeStep);
   const neural = status?.model_mode === 'neural';
   const gee = status?.gee_ready;
@@ -30,19 +34,28 @@ export function Header({ activeStep, onHome, status }: HeaderProps) {
       </button>
 
       <ol className="app-header__steps">
-        {STEPS.map((step, i) => (
-          <li
-            key={step.id}
-            className={
-              'app-header__step' +
-              (i === activeIndex ? ' is-active' : '') +
-              (i < activeIndex ? ' is-done' : '')
-            }
-          >
-            <span className="app-header__step-index">{step.index}</span>
-            <span className="app-header__step-label">{step.label}</span>
-          </li>
-        ))}
+        {STEPS.map((step, i) => {
+          const reachable = i <= ORDER[maxReached] || i <= activeIndex;
+          return (
+            <li key={step.id}>
+              <button
+                type="button"
+                className={
+                  'app-header__step' +
+                  (i === activeIndex ? ' is-active' : '') +
+                  (i < activeIndex ? ' is-done' : '') +
+                  (reachable ? ' is-reachable' : '')
+                }
+                disabled={!reachable || i === activeIndex}
+                onClick={() => reachable && onStepClick?.(step.id)}
+                title={reachable ? `Go back to: ${step.label}` : undefined}
+              >
+                <span className="app-header__step-index">{step.index}</span>
+                <span className="app-header__step-label">{step.label}</span>
+              </button>
+            </li>
+          );
+        })}
       </ol>
 
       <div className="app-header__status" aria-live="polite">

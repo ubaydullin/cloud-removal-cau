@@ -23,15 +23,6 @@ export function Dashboard({ onHome }: DashboardProps) {
   const [endDate, setEndDate] = useState(todayStr());
   const [status, setStatus] = useState<BackendStatus | null>(null);
 
-  const [ndviPoints, setNdviPoints] = useState<NdviPoint[]>([]);
-  const [ndviMode, setNdviMode] = useState('demo_baseline');
-  const [ndviLoading, setNdviLoading] = useState(false);
-  const [ndviError, setNdviError] = useState<string | null>(null);
-
-  useEffect(() => {
-    getBackendStatus().then(setStatus).catch(() => setStatus(null));
-  }, []);
-
   const [candidates, setCandidates] = useState<CandidateImage[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -43,11 +34,28 @@ export function Dashboard({ onHome }: DashboardProps) {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const analyzeAbortRef = useRef<AbortController | null>(null);
 
+  const [ndviPoints, setNdviPoints] = useState<NdviPoint[]>([]);
+  const [ndviMode, setNdviMode] = useState('demo_baseline');
+  const [ndviLoading, setNdviLoading] = useState(false);
+  const [ndviError, setNdviError] = useState<string | null>(null);
+
+  // Explicit navigation override: lets the user go back a stage without
+  // discarding the collected state.
+  const [stepOverride, setStepOverride] = useState<Step | null>(null);
+
+  useEffect(() => {
+    getBackendStatus().then(setStatus).catch(() => setStatus(null));
+  }, []);
+
   const step: Step = useMemo(() => {
+    if (stepOverride) return stepOverride;
     if (result || analyzeLoading || analyzeError) return 'result';
     if (hasSearched) return 'select';
     return 'locate';
-  }, [result, analyzeLoading, analyzeError, hasSearched]);
+  }, [stepOverride, result, analyzeLoading, analyzeError, hasSearched]);
+
+  const goTo = (s: Step) => setStepOverride(s);
+  const clearOverride = () => setStepOverride(null);
 
   const handleSearch = async () => {
     if (!point) return;
@@ -56,6 +64,7 @@ export function Dashboard({ onHome }: DashboardProps) {
     setSelectedCandidate(null);
     setResult(null);
     setAnalyzeError(null);
+    clearOverride();
     try {
       const res = await searchCloudyImages({ ...point, start_date: startDate, end_date: endDate });
       setCandidates(res.candidates);
@@ -82,6 +91,7 @@ export function Dashboard({ onHome }: DashboardProps) {
     setAnalyzeLoading(true);
     setAnalyzeError(null);
     setResult(null);
+    clearOverride();
     try {
       // Restrict the query to the selected acquisition date.
       const res = await analyzeImage({
@@ -103,6 +113,7 @@ export function Dashboard({ onHome }: DashboardProps) {
     setAnalyzeLoading(true);
     setAnalyzeError(null);
     setResult(null);
+    clearOverride();
     try {
       setResult(await analyzeUpload(files));
     } catch (err) {
@@ -132,51 +143,102 @@ export function Dashboard({ onHome }: DashboardProps) {
     setAnalyzeError(null);
   };
 
+  const maxReached: Step = result || analyzeError ? 'result' : hasSearched ? 'select' : 'locate';
+
   return (
     <div className="dashboard">
-      <Header activeStep={step} onHome={onHome} status={status} />
-      <div className="dashboard__body">
-        <aside className="dashboard__panel dashboard__panel--left">
-          <div className="dashboard__mode-tabs" role="tablist" aria-label="Analysis input mode">
-            <button className={inputMode === 'location' ? 'is-active' : ''} onClick={() => switchMode('location')}>Search by location</button>
-            <button className={inputMode === 'upload' ? 'is-active' : ''} onClick={() => switchMode('upload')}>Upload my own data</button>
-          </div>
-          {inputMode === 'location' ? <>
-            <ControlPanel
-              point={point} startDate={startDate} endDate={endDate}
-              onStartDateChange={setStartDate} onEndDateChange={setEndDate}
-              onPointChange={setPoint} onSearch={handleSearch} loading={searchLoading}
-            />
-            {searchError && <p className="dashboard__inline-error">{searchError}</p>}
-            <div className="dashboard__divider" />
-            <DateSelector
-              candidates={candidates}
-              selectedId={selectedCandidate?.image_id ?? null}
-              onSelect={handleSelectCandidate}
-              onAnalyze={handleAnalyzeSelected}
-              loading={searchLoading}
-              hasSearched={hasSearched}
-              analyzing={analyzeLoading}
-            />
-          </> : <UploadPanel loading={analyzeLoading} error={analyzeError} onSubmit={handleUpload} />}
-        </aside>
+      <Header activeStep={step} onHome={onHome} status={status} onStepClick={goTo} maxReached={maxReached} />
+      <main key={step} className={`stage stage--${step} stage-fade`}>
+        {step === 'locate' && (
+          <section className="stage stage-locate">
+            <div className="stage-locate__map">
+              <MapView point={point} onPick={(p) => { setPoint(p); clearOverride(); }} />
+            </div>
+            <div className="stage-locate__panel">
+              <div className="dashboard__panel">
+                <div className="dashboard__mode-tabs" role="tablist" aria-label="Analysis input mode">
+                  <button className={inputMode === 'location' ? 'is-active' : ''} onClick={() => switchMode('location')}>Search by location</button>
+                  <button className={inputMode === 'upload' ? 'is-active' : ''} onClick={() => switchMode('upload')}>Upload my own data</button>
+                </div>
+                {inputMode === 'location' ? (
+                  <ControlPanel
+                    point={point} startDate={startDate} endDate={endDate}
+                    onStartDateChange={setStartDate} onEndDateChange={setEndDate}
+                    onPointChange={setPoint} onSearch={handleSearch} loading={searchLoading}
+                  />
+                ) : (
+                  <UploadPanel loading={analyzeLoading} error={analyzeError} onSubmit={handleUpload} />
+                )}
+                {inputMode === 'location' && searchError && (
+                  <p className="dashboard__inline-error">{searchError}</p>
+                )}
+              </div>
+              <p className="stage-locate__hint">
+                {point
+                  ? `Point selected (${point.lat.toFixed(3)}, ${point.lon.toFixed(3)}) — set the season and search.`
+                  : 'Step 01 — click the map to place the analysis point, or enter coordinates.'}
+              </p>
+            </div>
+          </section>
+        )}
 
-        <main className="dashboard__panel dashboard__panel--center">
-          <MapView point={point} onPick={setPoint} />
-        </main>
+        {step === 'select' && (
+          <section className="stage stage-select">
+            <div className="stage-select__head">
+              <button className="stage-back" onClick={() => goTo('locate')}>← Step 01</button>
+              <div>
+                <h2 className="stage-title">Select a Sentinel-2 acquisition</h2>
+                <p className="stage-subtitle">
+                  {point ? `Region: ${point.lat.toFixed(3)}, ${point.lon.toFixed(3)} · ${startDate} … ${endDate}` : ''}
+                </p>
+              </div>
+            </div>
+            <div className="stage-select__body dashboard__panel">
+              <DateSelector
+                candidates={candidates}
+                selectedId={selectedCandidate?.image_id ?? null}
+                onSelect={handleSelectCandidate}
+                onAnalyze={handleAnalyzeSelected}
+                loading={searchLoading}
+                hasSearched={hasSearched}
+                analyzing={analyzeLoading}
+              />
+              {analyzeError && <p className="dashboard__inline-error">{analyzeError}</p>}
+            </div>
+          </section>
+        )}
 
-        <aside className="dashboard__panel dashboard__panel--right">
-          <ResultComparison result={result} loading={analyzeLoading} error={inputMode === 'location' ? analyzeError : null} />
-          <NdviPanel
-            points={ndviPoints}
-            modelMode={ndviMode}
-            loading={ndviLoading}
-            error={ndviError}
-            onBuild={handleBuildNdvi}
-            canBuild={Boolean(point) && !ndviLoading}
-          />
-        </aside>
-      </div>
+        {step === 'result' && (
+          <section className="stage stage-result">
+            <div className="stage-result__head">
+              <button className="stage-back" onClick={() => goTo('select')}>← Step 02</button>
+              <div>
+                <h2 className="stage-title">Comparison &amp; season curve</h2>
+                <p className="stage-subtitle">
+                  {selectedCandidate
+                    ? `Target date ${selectedCandidate.date} · ${selectedCandidate.cloud_percent.toFixed(1)}% cloud · reconstructed with the ${status?.model_mode === 'neural' ? 'neural model' : 'demo baseline'}`
+                    : 'Uploaded data analysis'}
+                </p>
+              </div>
+            </div>
+            <div className="stage-result__grid">
+              <div className="stage-result__comparison dashboard__panel">
+                <ResultComparison result={result} loading={analyzeLoading} error={analyzeError} />
+              </div>
+              <div className="stage-result__ndvi dashboard__panel">
+                <NdviPanel
+                  points={ndviPoints}
+                  modelMode={ndviMode}
+                  loading={ndviLoading}
+                  error={ndviError}
+                  onBuild={handleBuildNdvi}
+                  canBuild={Boolean(point) && !ndviLoading}
+                />
+              </div>
+            </div>
+          </section>
+        )}
+      </main>
     </div>
   );
 }

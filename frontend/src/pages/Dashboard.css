@@ -85,3 +85,133 @@
     border: 1px solid var(--border-strong);
   }
 }
+
+/* ===== Wizard stages (01 -> 02 -> 03), full-screen per step ===== */
+
+.stage {
+  min-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  animation: stage-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@keyframes stage-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage { animation: none; }
+}
+
+.stage-title { margin: 0; font-size: 20px; color: var(--text-primary); }
+.stage-subtitle { margin: 4px 0 0; font-size: 13px; color: var(--text-secondary); }
+
+.stage-back {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.stage-back:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+.stage-select__head,
+.stage-result__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 22px 6px;
+}
+
+/* --- Step 01: full-width map with floating control card --- */
+.stage-locate { position: relative; flex: 1; }
+
+.stage-locate__map {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-locate__map .map-container,
+.stage-locate__map > * {
+  height: 100%;
+}
+
+.stage-locate__panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: min(400px, calc(100vw - 32px));
+  z-index: 1000; /* above Leaflet panes */
+}
+
+.stage-locate__panel .dashboard__panel {
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.stage-locate__hint {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(13, 18, 21, 0.85);
+  backdrop-filter: blur(6px);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+/* --- Step 02: wide date grid --- */
+.stage-select { padding-bottom: 24px; }
+
+.stage-select__body { margin: 0 22px; }
+
+.stage-select .date-selector__grid {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+
+.stage-select .date-card__thumb {
+  height: 170px;
+}
+
+.date-selector__analyze {
+  margin-top: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 10px;
+  background: #0d9488;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.date-selector__analyze:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: var(--surface-hover);
+}
+
+/* --- Step 03: comparison + NDVI side by side --- */
+.stage-result { padding-bottom: 24px; }
+
+.stage-result__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 460px);
+  gap: 16px;
+  margin: 0 22px;
+  align-items: start;
+}
+
+.stage-result__comparison { min-height: 420px; }
+
+@media (max-width: 1100px) {
+  .stage-result__grid { grid-template-columns: 1fr; }
+  .stage-locate__panel { width: min(360px, calc(100vw - 32px)); }
+}
