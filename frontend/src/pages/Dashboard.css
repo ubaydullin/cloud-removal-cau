@@ -240,3 +240,27 @@
 }
 
 .advanced-link:hover { color: var(--text-secondary); }
+
+/* Floating control card over the map: opaque, padded, elevated. */
+.stage-locate__panel .dashboard__panel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+
+.stage-select__body,
+.stage-result__comparison,
+.stage-result__ndvi {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+
+/* inputs readable on the card */
+.control-panel__field input,
+.control-panel__field input:focus {
+  background: #0a0f11;
+}
