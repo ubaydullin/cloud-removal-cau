@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api", tags=["Cloud Removal"])
 
 
 @router.post("/search", response_model=SearchResponse)
-async def search(req: SearchRequest):
+def search(req: SearchRequest):
     try:
         candidates = search_cloudy_images(
             lon        = req.lon,
@@ -32,7 +32,7 @@ async def search(req: SearchRequest):
 
 
 @router.post("/ndvi-series", response_model=NdviSeriesResponse)
-async def ndvi_series(req: SearchRequest):
+def ndvi_series(req: SearchRequest):
     """NDVI per Sentinel-2 acquisition over the range: observed for clear
     scenes, reconstructed (neural or demo baseline) for cloudy ones."""
     try:
@@ -50,7 +50,7 @@ async def ndvi_series(req: SearchRequest):
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
-async def analyze(req: AnalyzeRequest):
+def analyze(req: AnalyzeRequest):
     try:
         combined, reference, metadata, cloud_mask = load_best_pair(
             lon        = req.lon,
@@ -75,7 +75,7 @@ async def analyze(req: AnalyzeRequest):
 
 
 @router.post("/analyze-upload", response_model=AnalyzeUploadResponse)
-async def analyze_upload(
+def analyze_upload(
     combined_file: Optional[UploadFile] = File(default=None, description="15-band .npy or GeoTIFF [VV,VH,B1...B12]"),
     sar_file: Optional[UploadFile] = File(default=None, description="2-band raw-dB SAR .npy or GeoTIFF [VV,VH]"),
     s2_file: Optional[UploadFile] = File(default=None, description="12/13-band raw S2 .npy or GeoTIFF"),
@@ -88,9 +88,11 @@ async def analyze_upload(
         arrays = {}
         for field_name, upload in (("combined", combined_file), ("sar", sar_file), ("s2", s2_file)):
             if upload is not None:
-                payload = await upload.read()
+                payload = upload.file.read()
                 if not payload:
                     raise ValueError(f"{field_name}_file is empty.")
+                if len(payload) > 200 * 1024 * 1024:
+                    raise ValueError(f"{field_name}_file exceeds the 200 MB upload limit.")
                 arrays[field_name] = read_raster_upload(payload, upload.filename)
         model_input, diagnostics = prepare_upload_input(**arrays)
     except ValueError as exc:

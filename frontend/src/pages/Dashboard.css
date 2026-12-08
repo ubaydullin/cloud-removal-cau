@@ -8,7 +8,7 @@
 .dashboard__body {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 440px) minmax(0, 1fr) minmax(0, 500px);
+  grid-template-columns: minmax(0, 380px) minmax(0, 1.6fr) minmax(0, 420px);
   gap: 18px;
   padding: 18px 22px 22px;
   min-height: 0;

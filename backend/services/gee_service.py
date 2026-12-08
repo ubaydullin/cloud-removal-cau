@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 # Simple in-memory TTL cache for expensive GEE round-trips (per-process).
 _CACHE: dict[tuple, tuple[float, object]] = {}
-_CACHE_TTL_SECONDS = 600
+_CACHE_TTL_SECONDS = 7200
 
 
 def _cache_get(key: tuple):
@@ -404,12 +404,14 @@ def compute_ndvi_series(
                 )
                 combined, _diag = preprocess_model_input(s1_raw, s2_raw)
                 reference_arr, _ref_date, _ref_cloud = _find_reference_s2(
-                    region, it['date'], target_crs, exclude_index=it['id']
+                    region, it['date'], target_crs, exclude_index=it['id'].split('/')[-1]
                 )
                 cloud_prob = _cloud_probability_array(image, region, target_crs)
                 cloud_mask = (cloud_prob >= settings.cloud_probability_threshold).astype(np.float32)
                 pred13, mode = predict_reflectance(combined, reference_arr, cloud_mask)
-                point['ndvi'] = mean_ndvi(pred13, cloud_mask)
+                # The reconstructed pixels ARE the product here — filtering them
+                # out by the cloud mask would return null on ~100% cloudy dates.
+                point['ndvi'] = mean_ndvi(pred13)
                 point['source'] = 'reconstructed_' + mode
                 point['s1_date'] = s1_date.strftime('%Y-%m-%d')
             elif it['cloud'] <= 20:
@@ -489,7 +491,7 @@ def load_best_pair(
     )
     combined, _diagnostics = preprocess_model_input(s1_raw, s2_raw)
     reference_arr, reference_date, reference_cloud = _find_reference_s2(
-        region, s2_date, target_crs, exclude_index=s2_source.get('system:index')
+        region, s2_date, target_crs, exclude_index=s2_props.get('system:index')
     )
 
     metadata = {

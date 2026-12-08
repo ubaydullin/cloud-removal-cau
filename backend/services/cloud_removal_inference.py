@@ -94,8 +94,23 @@ def _load_model_weights() -> None:
                 compatible_state_dict[k] = v
 
         _model.load_state_dict(compatible_state_dict, strict=False)
+        matched_ratio = len(compatible_state_dict) / max(1, len(model_state_dict))
+        skipped_checkpoint_keys = [k for k in state_dict if k not in compatible_state_dict]
         logger.info(
-            f"Checkpoint yuklandi: {len(compatible_state_dict)}/{len(model_state_dict)} ta layer moslashtirildi")
+            f"Checkpoint yuklandi: {len(compatible_state_dict)}/{len(model_state_dict)} ta layer moslashtirildi"
+        )
+        if matched_ratio < 0.9:
+            # A partially-matched checkpoint silently produces garbage predictions
+            # while still being reported as "neural" — treat as load failure.
+            logger.error(
+                "Only %.0f%% of layers matched checkpoint (%d skipped checkpoint keys, e.g. %s)",
+                matched_ratio * 100, len(skipped_checkpoint_keys),
+                skipped_checkpoint_keys[:3],
+            )
+            raise RuntimeError(
+                f"Checkpoint incompatible: only {len(compatible_state_dict)}/{len(model_state_dict)} "
+                "layers matched the model architecture."
+            )
 
     except FileNotFoundError as exc:
         logger.warning(
@@ -329,7 +344,7 @@ def predict_reflectance(
     Neural mode when weights are loaded; otherwise the temporal-interpolation
     baseline extended to all 13 bands (reference fill + spatial inpainting).
     """
-    cloudy_s2 = combined_15ch[2:]
+    cloudy_s2 = np.nan_to_num(combined_15ch[2:], nan=0.0)
     if cloud_mask is not None and cloud_mask.shape == cloudy_s2.shape[1:]:
         cloud = _prepare_cloud_mask(cloud_mask)
     else:
@@ -382,6 +397,10 @@ def run_cloud_removal(
 
     cloudy_s2 = combined_15ch[2:]                               # (13, H, W)
 
+    # Tiles at scene edges can contain NaN from masked GEE pixels; the model
+    # and the PNG renderer both choke on them.
+    combined_15ch = np.nan_to_num(combined_15ch, nan=0.0)
+    cloudy_s2 = np.nan_to_num(cloudy_s2, nan=0.0)
     inp_rgb = cloudy_s2[_RGB_IDX].astype(np.float32)            # (3, H, W)
 
     if cloud_mask is not None and cloud_mask.shape == inp_rgb.shape[1:]:

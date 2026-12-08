@@ -65,17 +65,31 @@ class UNetAttention(nn.Module):
         self.att2 = AttentionGate(F_g=128,  F_l=128,  F_int=64)
         self.att1 = AttentionGate(F_g=64,   F_l=64,   F_int=32)
 
-        # Upsampling layers matching checkpoint naming convention
-        self.up4 = nn.ConvTranspose2d(1024, 512, kernel_size=2, stride=2)
+        # Upsampling layers — MUST mirror src_fine_tuning/model.py (bilinear
+        # Upsample + Conv2d, keys up*.1.*), otherwise the trained decoder
+        # weights silently fail to load (ConvTranspose2d keys never match).
+        self.up4 = nn.Sequential(
+            nn.Upsample(scale_factor=2, mode='bilinear', align_corners=False),
+            nn.Conv2d(1024, 512, kernel_size=3, padding=1)
+        )
         self.dec4 = ConvBlock(1024, 512)
 
-        self.up3 = nn.ConvTranspose2d(512, 256, kernel_size=2, stride=2)
+        self.up3 = nn.Sequential(
+            nn.Upsample(scale_factor=2, mode='bilinear', align_corners=False),
+            nn.Conv2d(512, 256, kernel_size=3, padding=1)
+        )
         self.dec3 = ConvBlock(512, 256)
 
-        self.up2 = nn.ConvTranspose2d(256, 128, kernel_size=2, stride=2)
+        self.up2 = nn.Sequential(
+            nn.Upsample(scale_factor=2, mode='bilinear', align_corners=False),
+            nn.Conv2d(256, 128, kernel_size=3, padding=1)
+        )
         self.dec2 = ConvBlock(256, 128)
 
-        self.up1 = nn.ConvTranspose2d(128, 64, kernel_size=2, stride=2)
+        self.up1 = nn.Sequential(
+            nn.Upsample(scale_factor=2, mode='bilinear', align_corners=False),
+            nn.Conv2d(128, 64, kernel_size=3, padding=1)
+        )
         self.dec1 = ConvBlock(128, 64)
 
         self.out = nn.Conv2d(64, out_ch, kernel_size=1)
