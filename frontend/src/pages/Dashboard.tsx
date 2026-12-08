@@ -174,7 +174,17 @@ export function Dashboard({ onHome }: DashboardProps) {
                     </button>
                   </>
                 ) : (
-                  <UploadPanel loading={analyzeLoading} error={analyzeError} onSubmit={handleUpload} />
+                  <>
+                    <button
+                      className="stage-back"
+                      type="button"
+                      onClick={() => switchMode('location')}
+                      style={{ marginBottom: 12 }}
+                    >
+                      ← Back to satellite search
+                    </button>
+                    <UploadPanel loading={analyzeLoading} error={analyzeError} onSubmit={handleUpload} />
+                  </>
                 )}
               </div>
             </div>
