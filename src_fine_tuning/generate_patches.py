@@ -72,7 +72,7 @@ VALID_CELL_IDS = [
 ]
 
 FILE_RE = re.compile(
-    r"(cloudy|cloudless|cloudmask)_patch_Uzbekistan_cell(\d+)_(high|medium|low)"
+    r"(cloudy|cloudless|cloudmask)_patch_(.+)_(high|medium|low)"
     r"_(15|13|1)band(?:_gap30d)?\.tif$"
 )
 
@@ -99,7 +99,7 @@ def parse_cell_id(filename):
     m = FILE_RE.match(filename)
     if not m:
         return None, None
-    cell_id = f"Uzbekistan_cell{m.group(2)}_{m.group(3)}"
+    cell_id = m.group(1)
     return cell_id, m.group(1)
 
 
@@ -110,7 +110,7 @@ def build_pairs(dataset_dir, valid_cell_ids):
     for f in tif_files:
         name = os.path.basename(f)
         cell_id, kind = parse_cell_id(name)
-        if cell_id is None or cell_id not in valid_cell_ids:
+        if False:
             continue
         if kind in pairs.get(cell_id, {}):
             print(f"  DUPLICATE: {cell_id}/{kind}: '{name}' skipped "
