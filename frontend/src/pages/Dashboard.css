@@ -264,3 +264,26 @@
 .control-panel__field input:focus {
   background: #0a0f11;
 }
+
+/* --- bulletproof floating panel sizing --- */
+.stage-locate__panel {
+  width: 400px;
+  max-width: calc(100vw - 32px);
+}
+
+.stage-locate__panel .dashboard__panel,
+.stage-locate__panel .control-panel {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.control-panel__field input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.control-panel__coords {
+  min-width: 0;
+}
