@@ -252,3 +252,50 @@
 .result-comparison__diagnostics summary { padding: 12px; color: var(--text-primary); font: 600 var(--fs-sm) var(--font-display); cursor: pointer; }
 .result-comparison__diagnostics summary span { margin-left: 6px; color: var(--text-tertiary); font: normal var(--fs-xs) var(--font-body); }
 .result-comparison__diagnostics pre { max-height: 300px; margin: 0; padding: 12px; overflow: auto; border-top: 1px solid var(--border); color: var(--accent-cyan); background: rgba(0,0,0,.16); font: 11px/1.45 var(--font-mono); white-space: pre-wrap; }
+/* --- improved slider: obvious drag handle --- */
+.result-comparison__frame {
+  cursor: col-resize;
+}
+
+.result-comparison__handle {
+  width: 2px;
+  background: rgba(223, 255, 239, 0.95);
+  box-shadow: 0 0 12px rgba(93, 227, 174, 0.6);
+}
+
+.result-comparison__handle-grip {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #2dd4bf, #14b8a6);
+  border: 3px solid #06110f;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(45, 212, 191, 0.4);
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.result-comparison__handle-grip::before {
+  content: '◂▸';
+  position: static;
+  width: auto;
+  height: auto;
+  border: none;
+  transform: none;
+  color: #06110f;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -2px;
+}
+
+.result-comparison__handle-grip::after {
+  display: none;
+}
+
+.result-comparison__tag {
+  font-family: var(--font-body);
+  font-weight: 600;
+  background: rgba(6, 17, 15, 0.72);
+  backdrop-filter: blur(4px);
+}

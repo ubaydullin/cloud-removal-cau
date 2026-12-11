@@ -235,7 +235,7 @@ export function Dashboard({ onHome }: DashboardProps) {
                 </p>
               </div>
             </div>
-            <div className="stage-result__grid">
+            <div className="stage-result__stack">
               <div className="stage-result__comparison dashboard__panel">
                 <ResultComparison result={result} loading={analyzeLoading} error={analyzeError} />
               </div>
