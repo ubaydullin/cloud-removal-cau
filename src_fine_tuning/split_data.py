@@ -55,8 +55,8 @@ X_test, y_test, m_test = sort_together(X_test, y_test, m_test)
 train_dataset = LazyCloudDataset(X_train, y_train, m_train, augment=True, modality_dropout_prob=0.12)
 test_dataset = LazyCloudDataset(X_test, y_test, m_test, augment=False)
 
-train_loader = DataLoader(train_dataset, batch_size=8, shuffle=True, num_workers=2, pin_memory=True)
-test_loader = DataLoader(test_dataset, batch_size=8, shuffle=False, num_workers=2, pin_memory=True)
+train_loader = DataLoader(train_dataset, batch_size=8, shuffle=True, num_workers=0, pin_memory=True)
+test_loader = DataLoader(test_dataset, batch_size=8, shuffle=False, num_workers=0, pin_memory=True)
 
 if manifest:
     print(f"Train patches: {len(train_dataset)}")
