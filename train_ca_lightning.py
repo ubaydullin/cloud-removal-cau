@@ -16,6 +16,7 @@ import glob
 import json
 import io
 import random
+import shutil
 
 REPO = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(REPO, 'output_data', 'gee_fine_tuning_data')
