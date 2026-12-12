@@ -23,7 +23,7 @@ PATCH_DIR = os.path.join(REPO, 'output_data', 'gee_fine_tuning_patches')
 BEST_OUT = os.path.join(REPO, 'src_fine_tuning', 'output', 'best_lightning.pth')
 EE_PROJECT = 'eighth-epsilon-425604-s4'
 
-EPOCHS, PATIENCE = 150, 25
+EPOCHS, PATIENCE = int(os.environ.get('CA_EPOCHS', 150)), int(os.environ.get('CA_PATIENCE', 25))
 
 CELLS = [
     ('UZ_fergana_high',    70.95, 40.45, ('2025-03-01', '2025-05-31')),
