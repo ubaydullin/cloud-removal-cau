@@ -195,11 +195,14 @@ def make_patches():
         cm = d['cloudmask']
         h, w = cm.shape
         made = 0
-        for y in range(0, h - 256 + 1, 128):
-            for x in range(0, w - 256 + 1, 128):
+        positions = sorted(set(list(range(0, h - 256 + 1, 128)) + [max(0, h - 256)]))
+        for y in positions:
+            for x in positions:
                 cc = d['cloudy'][:, y:y + 256, x:x + 256]
                 cl = d['cloudless'][:, y:y + 256, x:x + 256]
                 mk = d['cloudmask'][y:y + 256, x:x + 256][None]
+                if cc.shape[1] != 256 or cc.shape[2] != 256:
+                    continue
                 if np.isnan(cc).any() or np.isnan(cl).any():
                     continue
                 frac = float(mk.mean())
@@ -210,7 +213,25 @@ def make_patches():
                 allp.append((name, cc, cl, mk))
                 made += 1
         print(f'  {name}: {made} patches', flush=True)
-    print('TOTAL PATCHES:', len(allp), flush=True)
+    print('TOTAL BASE PATCHES:', len(allp), flush=True)
+
+    # 8x geometric augmentation (rot90 k + flips) like the local inflated set
+    random.seed(42)
+    np.random.seed(42)
+    final = []
+    for nm, cc, cl, mk in allp:
+        for k in range(4):
+            a = np.rot90(cc, k, axes=(1, 2))
+            b = np.rot90(cl, k, axes=(1, 2))
+            m = np.rot90(mk, k, axes=(1, 2))
+            final.append((nm, np.ascontiguousarray(a), np.ascontiguousarray(b), np.ascontiguousarray(m)))
+            a2 = a[:, :, ::-1]
+            b2 = b[:, :, ::-1]
+            m2 = m[:, :, ::-1]
+            final.append((nm, np.ascontiguousarray(a2), np.ascontiguousarray(b2), np.ascontiguousarray(m2)))
+    random.shuffle(final)
+    print('TOTAL PATCHES (with 8x augmentation):', len(final), flush=True)
+    allp = final
 
     batch_num = 0
     buf_c, buf_l, buf_m = [], [], []
