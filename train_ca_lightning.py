@@ -187,7 +187,7 @@ def make_patches():
         s1 = (s1 + 35.0) / 40.0
         s2 = np.clip(np.nan_to_num(cloudy[2:], nan=0.0), 0, 10000) / 10000.0
         tiles[name] = {'cloudy': np.vstack([s1, s2]).astype(np.float32),
-                       'cloudless': cloudless.astype(np.float32),
+                       'cloudless': np.clip(np.nan_to_num(cloudless, nan=0.0), 0, 10000) / 10000.0,
                        'cloudmask': np.clip(np.nan_to_num(cm, nan=0.0), 0, 1).astype(np.float32)}
     print('tiles with full triplet:', len(tiles), flush=True)
 
