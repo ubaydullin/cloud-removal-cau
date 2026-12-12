@@ -192,7 +192,7 @@ def make_patches():
 
     allp = []
     for name, d in tiles.items():
-        cm = d['cloudmask'][0]
+        cm = d['cloudmask']
         h, w = cm.shape
         made = 0
         for y in range(0, h - 256 + 1, 128):
