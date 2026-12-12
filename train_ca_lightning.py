@@ -314,6 +314,14 @@ def train():
         if va < best_val:
             best_val, wait = va, 0
             torch.save(model.state_dict(), BEST_OUT)
+            # keep a copy on Drive when running on Colab (VM is ephemeral)
+            DRIVE_CKPT = '/content/drive/MyDrive/cloud_removal_ca/checkpoints'
+            if os.path.isdir(DRIVE_CKPT):
+                try:
+                    shutil.copy(BEST_OUT, os.path.join(DRIVE_CKPT, 'best_lightning.pth'))
+                    print('  copied to Drive', flush=True)
+                except Exception as e:
+                    print('  drive copy failed:', str(e)[:80], flush=True)
         else:
             wait += 1
         print(f'Epoch [{epoch:03d}/{EPOCHS}] Train: {tr:.4f} | Val: {va:.4f} | '
