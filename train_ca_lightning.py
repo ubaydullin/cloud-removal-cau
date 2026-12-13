@@ -278,11 +278,21 @@ def train():
     print(f'Device: {device} | Train batches: {len(train_loader)} | Val batches: {len(test_loader)}', flush=True)
 
     v3 = os.path.join(REPO, 'backend', 'weights', 'finetuned_uzbekistan_v_final_changed_loss.pth')
-    if os.path.exists(v3):
-        miss, unexp = model.load_state_dict(torch.load(v3, map_location=device), strict=False)
-        print(f'v3 loaded: missing={len(miss)} unexpected={len(unexp)}', flush=True)
+    resume = os.path.join(REPO, 'output_data', 'best_lightning_resume.pth')
+    # continue from previous run's best if it was backed up to Drive (Colab VMs are ephemeral)
+    DRIVE_BEST = '/content/drive/MyDrive/cloud_removal_ca/checkpoints/best_lightning.pth'
+    src = None
+    if os.path.exists(DRIVE_BEST):
+        src = DRIVE_BEST
+        tag = 'resume from Drive best_lightning'
+    elif os.path.exists(v3):
+        src = v3
+        tag = 'v3'
+    if src:
+        miss, unexp = model.load_state_dict(torch.load(src, map_location=device), strict=False)
+        print(f'{tag} loaded: missing={len(miss)} unexpected={len(unexp)}', flush=True)
     else:
-        print('!! v3 weights not found — training from scratch', flush=True)
+        print('!! no weights found — training from scratch', flush=True)
 
     os.makedirs(os.path.dirname(BEST_OUT), exist_ok=True)
     best_val, wait, T0 = float('inf'), 0, time.time()
