@@ -341,7 +341,7 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
 
     Fast path: cloud coverage is read from the scene metadata
     (CLOUDY_PIXEL_PERCENTAGE) inside a single Earth Engine request instead of
-    one round-trip per candidate. Results are cached for 10 minutes.
+    one round-trip per candidate. Results are cached for 2 hours.
     """
     cache_key = ("search", round(lon, 4), round(lat, 4), start_date, end_date)
     cached = _cache_get(cache_key)
@@ -394,7 +394,7 @@ def compute_ndvi_series(
 
     Clear acquisitions (scene cloud <= 20%) are observed directly; cloudy ones
     are reconstructed with the model core (or demo baseline) and their NDVI is
-    derived from the prediction. Results cached for 10 minutes.
+    derived from the prediction. Results cached for 2 hours.
     """
     cache_key = ("ndvi", round(lon, 4), round(lat, 4), start_date, end_date, max_reconstruct)
     cached = _cache_get(cache_key)
