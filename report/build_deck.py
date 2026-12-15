@@ -117,7 +117,7 @@ s = slide('Related work', 'What we build on, and the gap we test',
           'DSen2-CR and Attention U-Net are single date. UnCRtainTS is our public external baseline.')
 rows = [('Work', 'Idea', 'Gap for our task'),
         ('DSen2-CR (Meraner et al., 2020)', 'One date, SAR + optical residual network', 'Under full cloud only radar is left'),
-        ('SEN12MS-CR (Ebel et al., 2020)', 'Global paired benchmark', 'Not specific to Uzbekistan'),
+        ('SEN12MS-CR (Ebel et al., 2021)', 'Global paired benchmark', 'Not specific to Uzbekistan'),
         ('UnCRtainTS (Ebel et al., 2023)', 'Attention over time, uncertainty', 'We use its public one-date weights as a baseline'),
         ('Attention U-Net (Oktay et al., 2018)', 'Gates on skip connections', 'Backbone of our v4 and v5')]
 for i, r in enumerate(rows):
@@ -140,7 +140,7 @@ for x, h, b in ((.7, 'prior', 'Last clear Sentinel-2 image, always taken before 
     text(s, x + .3, 3.58, 3.2, 1.3, [(h, dict(size=20, color=BLUE)), (b, dict(size=13))])
 text(s, .7, 5.35, 11.9, 1.4, [
     ('Network: Attention U-Net, 34.9 M parameters, 28 input bands (13 cloudy + 2 radar + 13 last clear).', {}),
-    ('Training: AdamW, 15 epochs × 40 steps, random 128 px crops, 8-fold flips and rotations, weight averaging.', {}),
+    ('Training: AdamW, up to 15 epochs × 40 steps, random 128 px crops, 8-fold flips and rotations, weight averaging.', {}),
     ('Loss: Charbonnier with cloud weight 3, MS-SSIM, gradient, spectral angle, perceptual, identity.', {})], 14, gap=6)
 
 # 5 data
@@ -163,7 +163,7 @@ s = slide('Results', 'Uzbekistan: Namangan and Termez, unseen by every model', '
 cols = (('Method', .95, 4.6), ('PSNR, dB ↑', 5.7, 1.5), ('SSIM ↑', 7.4, 1.4), ('SAM, ° ↓', 9.0, 1.4), ('NDVI error ↓', 10.7, 1.7))
 for h, x, w in cols:
     text(s, x, 1.72, w, .3, h.upper(), 11, GREY, True)
-shown = [m for m in ('cloudy_input', 'uncrtaints', 'v4', 'single', 'last_clear_copy', 'temporal') if m in EXT]
+shown = ('cloudy_input', 'v4', 'last_clear_copy', 'temporal')
 for i, m in enumerate(shown):
     y = 2.08 + i * .68
     if m == 'temporal':
@@ -229,8 +229,8 @@ for x, h, b in ((.7, 'No optical signal', 'Under 100% cloud only radar describes
 s = slide('Demo', 'Working web application on live satellite data', 'Live: Namangan 41.02, 71.55, March–May 2025. Backup: offline files from demo/.')
 s.shapes.add_picture(ui, Inches(.7), Inches(2.0), width=Inches(6.2))
 text(s, 7.3, 1.75, 5.3, 5, sum([[(h, dict(size=16, bold=True, color=INK)), (b, dict(size=14))] for h, b in (
-    ('1. Choose a point and dates', 'The map opens on Uzbekistan. Earth Engine returns the available passes.'),
-    ('2. Pick a cloudy date', 'Radar and the last clear image are matched automatically.'),
+    ('1. Choose a point and dates', 'The map opens on Uzbekistan. One click on a city, then one on a field.'),
+    ('2. Pick a cloudy date', 'Cloud share is measured over the field. Radar and the last clear image are matched automatically.'),
     ('3. Compare', 'Slider: cloudy input against the model output, with the truth below.'),
     ('4. Season curve', 'NDVI for clear dates plus reconstructed values for cloudy dates.'),
     ('Works offline', 'Own .npy or GeoTIFF files, without Earth Engine.'))], []), gap=7)

@@ -16,9 +16,9 @@ const H = 380;
 const M = { top: 28, right: 20, bottom: 46, left: 52 };
 
 function pointColor(p: NdviPoint): string {
-  if (p.source.startsWith('reconstructed_neural')) return '#7c3aed';
-  if (p.source.startsWith('reconstructed_demo')) return '#0e7490';
-  if (p.source === 'observed') return '#15803d';
+  if (p.source.startsWith('reconstructed_neural')) return '#a78bfa';
+  if (p.source.startsWith('reconstructed_demo')) return '#22b8cf';
+  if (p.source === 'observed') return '#3ecf72';
   return '#9ca3af';
 }
 
@@ -39,27 +39,22 @@ export function NdviPanel({ points, modelMode, loading, error, onBuild, canBuild
     const yMax = Math.max(0.4, Math.ceil(Math.max(...values) * 10) / 10 + 0.05);
     const innerW = W - M.left - M.right;
     const innerH = H - M.top - M.bottom;
-    const x = (i: number) => M.left + (i / Math.max(1, points.length - 1)) * innerW;
+    const time = (date: string) => new Date(date).getTime();
+    const t0 = time(points[0].date);
+    const span = Math.max(1, time(points[points.length - 1].date) - t0);
+    const x = (date: string) => M.left + ((time(date) - t0) / span) * innerW;
     const y = (v: number) => M.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
-    const segments: { d: string; color: string }[] = [];
-    let current: { d: string; color: string } | null = null;
-    points.forEach((p, i) => {
-      if (p.ndvi === null) {
-        if (current) segments.push(current);
-        current = null;
-        return;
-      }
-      const color = pointColor(p);
-      if (!current || current.color !== color) {
-        if (current) segments.push(current);
-        current = { d: `M ${x(i)} ${y(p.ndvi)}`, color };
-      } else {
-        current.d += ` L ${x(i)} ${y(p.ndvi)}`;
-      }
+    // One unbroken season curve; a link that touches a reconstructed date takes its colour.
+    const segments = withNdvi.slice(1).map((p, i) => {
+      const prev = withNdvi[i];
+      return {
+        d: `M ${x(prev.date)} ${y(prev.ndvi as number)} L ${x(p.date)} ${y(p.ndvi as number)}`,
+        color: pointColor(prev.source === 'observed' ? p : prev),
+      };
     });
-    if (current) segments.push(current);
+    const xTicks = Array.from({ length: 8 }, (_, i) => new Date(t0 + (span * i) / 7).toISOString().slice(0, 10));
     const yTicks = [yMin, (yMin + yMax) / 2, yMax];
-    return { points, x, y, segments, yTicks, withNdvi };
+    return { x, y, segments, xTicks, yTicks };
   }, [points]);
 
   const downloadCsv = () => {
@@ -123,9 +118,9 @@ export function NdviPanel({ points, modelMode, loading, error, onBuild, canBuild
             return (
               <rect
                 key={'c' + i}
-                x={chart.x(i) - 7}
+                x={chart.x(p.date) - 5}
                 y={H - M.bottom - h}
-                width={14}
+                width={10}
                 height={h}
                 fill="var(--surface-elevated)"
                 opacity="0.7"
@@ -138,16 +133,16 @@ export function NdviPanel({ points, modelMode, loading, error, onBuild, canBuild
           {points.map((p, i) => (
             <g key={'p' + i}>
               {p.ndvi !== null && (
-                <circle cx={chart.x(i)} cy={chart.y(p.ndvi)} r={5} fill={pointColor(p)} stroke="var(--bg-elevated)" strokeWidth="2">
+                <circle cx={chart.x(p.date)} cy={chart.y(p.ndvi)} r={5} fill={pointColor(p)} stroke="var(--bg-elevated)" strokeWidth="2">
                   <title>{`${p.date} · NDVI ${p.ndvi} · ${sourceLabel(p)} · cloud ${p.cloud_percent}%`}</title>
                 </circle>
               )}
-              {(i === 0 || i === points.length - 1 || i % Math.ceil(points.length / 10) === 0) && (
-                <text x={chart.x(i)} y={H - M.bottom + 18} textAnchor="middle" fontSize="11" fill="var(--text-tertiary)" fontFamily="var(--font-mono)">
-                  {p.date.slice(5)}
-                </text>
-              )}
             </g>
+          ))}
+          {chart.xTicks.map((date) => (
+            <text key={date} x={chart.x(date)} y={H - M.bottom + 18} textAnchor="middle" fontSize="12" fill="var(--text-tertiary)" fontFamily="var(--font-mono)">
+              {date.slice(5)}
+            </text>
           ))}
           <text x={M.left + 4} y={M.top - 10} fontSize="12" fill="var(--text-tertiary)">
             grey bars = cloud coverage · green = observed · purple = neural reconstruction · teal = baseline

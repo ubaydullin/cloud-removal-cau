@@ -113,6 +113,7 @@
   padding: 4px 8px;
   border-radius: 999px;
   width: fit-content;
+  white-space: nowrap;
 }
 
 .date-card__badge--low {
