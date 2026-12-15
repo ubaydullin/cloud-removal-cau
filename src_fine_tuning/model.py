@@ -99,7 +99,7 @@ class UNetAttention(nn.Module):
     self.out = nn.Conv2d(64, out_ch, 1)
     self.sigmoid = nn.Sigmoid()
 
-  def forward(self, x):
+  def features(self, x):
     # Encoder
     e1 = self.enc1(x)
     e2 = self.enc2(self.pool(e1))
@@ -125,7 +125,36 @@ class UNetAttention(nn.Module):
     e1 = self.att1(d1, e1)
     d1 = self.dec1(torch.cat([d1, e1], dim=1))
 
-    return self.sigmoid(self.out(d1))
+    return d1
+
+  def forward(self, x):
+    return self.sigmoid(self.out(self.features(x)))
+
+
+class TemporalUNet(UNetAttention):
+  """v5: input = 15 bands + the last clear S2 image (13).
+  output = prior + gate * (cloudy - prior) + change
+  gate (0..1) takes today's pixel where the sky is clear; change is the predicted surface change.
+  Both start near zero, so an untrained head equals the "copy the last clear image" baseline.
+  Samples whose prior is all zeros (none available) use the original direct head."""
+  def __init__(self, out_ch=13):
+    super().__init__(in_ch=15 + out_ch, out_ch=out_ch)
+    self.change = nn.Conv2d(64, out_ch, 1)
+    self.gate = nn.Conv2d(64, 1, 1)
+    for head in (self.change, self.gate):
+      nn.init.zeros_(head.weight)
+      nn.init.zeros_(head.bias)
+    nn.init.constant_(self.gate.bias, -3.0)
+
+  def forward(self, x):
+    prior = x[:, 15:]
+    features = self.features(x)
+    has_prior = (prior.abs().amax((1, 2, 3), keepdim=True) > 0).float()
+    direct = self.sigmoid(self.out(features))
+    gate = self.sigmoid(self.gate(features))
+    temporal = prior + gate * (x[:, 2:15] - prior) + self.change(features)
+    return has_prior * temporal + (1 - has_prior) * direct
+
 
 model = UNetAttention(in_ch=15, out_ch=13).to(device)
 

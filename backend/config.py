@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     gee_key_path: str
     gee_project_id: str = ""
-    model_weights_path: str = "backend/weights/finetuned_uzbekistan_v_final_changed_loss.pth"
+    model_weights_path: str = "weights/cloud_removal_v5_temporal.pth"
 
     model_config = {
         "protected_namespaces": (),
@@ -25,6 +25,7 @@ class Settings(BaseSettings):
 
     s1_date_window: int = 6
     reference_date_window: int = 30
+    prior_date_window: int = 60
     cloud_probability_threshold: int = 60
     max_candidates: int = 5
     candidate_pool_size: int = 15

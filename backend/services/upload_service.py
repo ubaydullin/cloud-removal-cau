@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 from config import settings
-from services.preprocessing import S1_BANDS, S2_BANDS, insert_zero_b10, preprocess_model_input
+from services.preprocessing import S1_BANDS, S2_BANDS, insert_zero_b10, normalize_s2, preprocess_model_input
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,15 @@ def _range_warnings(s1: np.ndarray, s2: np.ndarray) -> list[str]:
     for message in warnings:
         logger.warning("Upload input range: %s", message)
     return warnings
+
+
+def prepare_prior(s2: np.ndarray) -> np.ndarray:
+    """Last clear S2 image (12 or 13 raw bands) -> normalized 13-band temporal input."""
+    if s2.shape[0] == 12:
+        s2 = insert_zero_b10(s2)
+    if s2.shape[0] != len(S2_BANDS):
+        raise ValueError(f"Last clear image must have 12 or 13 bands; got {s2.shape[0]}.")
+    return normalize_s2(np.nan_to_num(_resize(s2, "last clear image")))
 
 
 def prepare_upload_input(

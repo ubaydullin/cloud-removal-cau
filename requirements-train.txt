@@ -1,0 +1,6 @@
+-r backend/requirements.txt
+scikit-image
+scipy
+pytorch-msssim
+torchvision==0.17.2
+matplotlib

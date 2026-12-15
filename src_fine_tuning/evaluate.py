@@ -9,7 +9,7 @@ from model import model
 from split_data import test_loader
 
 
-CHECKPOINT_PATH = "output/finetuned_uzbekistan_gan.pth"
+CHECKPOINT_PATH = os.environ.get("CHECKPOINT_PATH", "output/finetuned_uzbekistan_gan.pth")
 if not os.path.exists(CHECKPOINT_PATH):
     CHECKPOINT_PATH = "output/finetuned_uzbekistan_v2_fixed.pth"
 
@@ -82,7 +82,7 @@ def main():
                     bin_name = "Thick (50% - 75%)"
                 else:
                     bin_name = "Very Thick (75% - 100%)"
-                for key in ("ndvi_mae", "sam"):
+                for key in metrics:
                     bins[bin_name].setdefault(key, []).append(metrics[key])
 
     print("\n" + "="*50)

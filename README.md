@@ -1,124 +1,97 @@
-# Satellite Cloud Removal Platform
+# AgroCloud: temporal cloud removal for Sentinel-2 over Central Asia
 
-Interactive web platform for cloud removal from Sentinel-2 imagery using Sentinel-1 SAR data and deep learning.
-Midterm project of the AgroCloud Temporal Lab — see `CS1_2_23_Proposal.pdf` for the research context.
+Computer Vision final project (4-COV-10-413, project P36), Central Asian University.
+Ruslan Axmedov (230183), Saidakbar Ubaydullin (230557).
 
-## Features
+**Question.** Does giving a SAR-optical cloud-removal network the last clear image of the same
+place improve reconstruction at unseen locations, compared with a single-date network and with
+simply reusing that last clear image?
 
-- Interactive map selection (Leaflet)
-- Automatic Sentinel-2 image retrieval via Google Earth Engine
-- Automatic Sentinel-1 (SAR) matching
-- AI-based cloud removal (Attention U-Net, SAR + cloudy optical → 13-band clear optical)
-- Classical temporal-interpolation **demo baseline** when no trained checkpoint is present
-- Upload-your-own-data inference path (no GEE required)
-- Before/After visualization
+**Input:** cloudy Sentinel-2 (13 bands), Sentinel-1 SAR (VV, VH), last clear Sentinel-2 image taken before it.
+**Output:** cloud-free Sentinel-2 patch, 13 bands, 256x256 px at 10 m.
 
-## Tech Stack
+Measured results: [RESULTS.md](RESULTS.md) · raw numbers: [`results/metrics.json`](results/metrics.json)
 
-### Backend
-- FastAPI + Uvicorn
-- PyTorch (CPU or GPU)
-- Google Earth Engine Python API
-- rasterio / NumPy / Pillow
+## Method in one line
 
-### Frontend
-- React + TypeScript (Vite)
-- Leaflet.js
-- CSS
+`output = prior + gate * (cloudy - prior) + change`. An Attention U-Net predicts the per-pixel
+`gate` (take today's pixel where the sky is clear) and `change` (what changed since the last clear image).
+Code: `TemporalUNet` in [`src_fine_tuning/model.py`](src_fine_tuning/model.py).
 
-## Quick Start
+## Run the demo
 
-### 1. Backend (Python 3.10–3.12)
+Python 3.10-3.12 and Node 20+.
 
 ```bash
 cd backend
-python -m venv .venv
-./.venv/Scripts/pip install -r requirements.txt          # Windows
-# Linux/macOS: .venv/bin/pip install -r requirements.txt
-# CPU-only machines can install torch from the CPU index:
-#   pip install torch==2.2.2 --index-url https://download.pytorch.org/whl/cpu
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+# put cloud_removal_v5_temporal.pth into backend/weights/   (see "Weights")
+python main.py                                     # http://127.0.0.1:8000/docs
 
-cp .env.example .env                                     # then edit paths below
+cd ../frontend && npm ci && npm run dev            # http://localhost:5173
 ```
 
-`.env` keys:
+Windows shortcut after installation: `START_ALL.bat`.
 
-| Key | Meaning |
-|---|---|
-| `GEE_KEY_PATH` | path to the Earth Engine service-account JSON (`credentials/service-account.json`) |
-| `MODEL_WEIGHTS_PATH` | path to the trained Attention U-Net checkpoint (`.pth`) |
-| `PATCH_SIZE` | model input patch size (256) |
+- **With Earth Engine:** put a service-account key at `backend/credentials/service-account.json`, or run
+  `earthengine authenticate` and set `GEE_PROJECT_ID` in `.env`.
+- **Offline:** choose *Advanced: analyze custom raster files* and load `demo/cloudy_15band.npy` and
+  `demo/last_clear_13band.npy` (Turkmenabat, Nov 2025: a location no model was trained on).
+- Check: `GET /api/status` must report `"model_mode": "neural"`. `demo_baseline` means the weights were not found.
 
-Run:
+## Reproduce the main results
 
 ```bash
-./.venv/Scripts/python main.py     # http://127.0.0.1:8000  (docs at /docs)
+pip install -r requirements-train.txt
+python src_fine_tuning/ca_data.py        # Earth Engine export, resumable (~1 h)
+sh src_fine_tuning/run_all.sh            # 23 trainings + evaluation, resumable
+python src_fine_tuning/ca_eval.py        # self-check of the metrics and the split
 ```
 
-### 2. Frontend
+`run_all.sh` writes `results/metrics.json` and `results/per_patch.json`. It needs the warm-start weights
+`backend/weights/finetuned_uzbekistan_v3.pth`. The v4 row needs `finetuned_uzbekistan_v4.pth`; the UnCRtainTS row
+needs `UNCRTAINTS_DIR` (public weights without a licence, so not redistributed here).
 
-```bash
-cd frontend
-npm install
-npm run dev            # http://localhost:5173
-# or: npm run build && npm run preview
-```
-
-## Runtime Modes
-
-Check `GET /api/status`:
-
-| Field | Meaning |
+| Setting | Value |
 |---|---|
-| `gee_ready` | Earth Engine service account initialized — enables location search/analysis |
-| `model_mode` | `neural` (trained checkpoint loaded) or `demo_baseline` |
-| `weights_found` | whether the checkpoint file exists at `MODEL_WEIGHTS_PATH` |
+| Split | 15 locations, 3 folds (5 test / 2 validation / 8 train), both seasons of a place stay together, seed 42 |
+| External test | 7 further locations, never used for training or model selection |
+| Optimiser | AdamW, one-cycle, peak LR 1e-4 (5e-4 for new layers), weight decay 1e-4, weight averaging 0.98 |
+| Budget | 15 epochs x 40 steps, batch 16, random 128x128 crops; identical for every configuration |
+| Loss | 0.5 Charbonnier (cloud weight 3) + 0.5 MS-SSIM + 0.03 VGG + 0.10 gradient + 0.25 spectral angle + 0.4 identity |
+| Metrics | 12 real bands; B10 is a constant zero in L2A and is excluded |
 
-- **Demo baseline**: if the trained checkpoint is missing, the backend runs a classical
-  temporal-interpolation baseline (fills cloudy pixels from the nearest clear acquisition,
-  or spatially inpaints when no reference exists). The full pipeline — GEE retrieval,
-  cloud masks, before/after rendering — remains fully functional. Drop the trained
-  `.pth` into `MODEL_WEIGHTS_PATH` and restart to switch to the neural model; no code
-  changes needed.
-- **Upload mode**: `POST /api/analyze-upload` accepts raw `.npy`/GeoTIFF rasters
-  (combined 15-band `[VV,VH,B1..B12]`, or separate SAR + S2 files) and works without
-  Earth Engine credentials.
+## Data sources
 
-## Earth Engine Access
+Copernicus Sentinel-1 GRD, Sentinel-2 L2A (`S2_SR_HARMONIZED`) and Sentinel-2 cloud probability, all through Google
+Earth Engine. Coordinates and date windows are in [`src_fine_tuning/ca_data.py`](src_fine_tuning/ca_data.py).
+Contains modified Copernicus Sentinel data 2024-2025.
 
-The backend authenticates with a service account: put the JSON key at
-`credentials/service-account.json` and register the service-account email in a
-Google Cloud project with the **Earth Engine API** enabled
-([sign-up](https://code.earthengine.google.com/register)). Never commit the key —
-`credentials/*.json` is git-ignored. If a plain API key (`AIza…`) is all you have, it
-does **not** work with the Earth Engine Python API; use a service account or
-`earthengine authenticate` (interactive OAuth) instead.
+## Weights
 
-## API Summary
+`.pth` files are about 140 MB each and are not stored in git.
+<!-- WEIGHTS_LINK -->
 
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/search` | list cloudy Sentinel-2 candidates for a point + date range (with ROI cloud %) |
-| `POST /api/analyze` | fetch best S1+S2 pair, run cloud removal, return before/after images |
-| `POST /api/analyze-upload` | run cloud removal on uploaded rasters (no GEE) |
-| `GET /api/status` | runtime capabilities |
-| `GET /health` | liveness |
-
-## Training / Fine-tuning
-
-`src_pretraining/` and `src_fine_tuning/` contain the pipeline used to train the
-Attention U-Net on SEN12MS-CR-style data and fine-tune it on Uzbekistan GEE patches:
-`generate_patches.py` → `split_data.py` → `train.py` (see the READMEs inside).
-
-## Project Structure
+## Structure
 
 ```
-backend/            FastAPI service, GEE integration, inference
-  models/unet.py    Attention U-Net (15→13 bands)
-  services/         GEE, preprocessing, inference, uploads
-  weights/          trained checkpoints (git-ignored)
-  credentials/      GEE service-account JSON (git-ignored)
-frontend/           React + Leaflet dashboard
-src_pretraining/    pretraining pipeline (SEN12MS-CR-style data)
-src_fine_tuning/    regional fine-tuning pipeline (Uzbekistan tiles)
+backend/            FastAPI service: Earth Engine access, preprocessing, inference
+frontend/           React + Leaflet application
+src_fine_tuning/    ca_data.py (corpus), ca_experiment.py (training), ca_eval.py (metrics), model.py, loss.py
+src_pretraining/    original pretraining code
+results/            measured results        demo/   rasters for the offline demo
 ```
+
+`train_ca_lightning.py`, `local_train.py` and the notebooks are the earlier v4 pipeline, kept for history. Its
+test set was also used for early stopping, so use the numbers in `RESULTS.md` instead.
+
+## Credits
+
+- **Shared base.** The web platform and the single-date Attention U-Net come from the joint project of V. Ernazarov,
+  R. Axmedov, S. Ubaydullin and Sh. Kurbanov for another course
+  ([base repository](https://github.com/VorisbekErnazarov/satellite-cloud-removal)). The group then split into two teams.
+- **New in this project (P36).** The temporal model (v5), the Central Asia corpus, the location-disjoint evaluation
+  and its baselines. Team CloudVision (P21) works on a different model.
+- Attention U-Net (Oktay et al., 2018); resize-convolution (Odena et al., 2016); UnCRtainTS (Ebel et al., 2023) as external baseline.

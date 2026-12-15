@@ -8,7 +8,7 @@ import { DateSelector } from '../components/DateSelector/DateSelector';
 import { ResultComparison } from '../components/ResultComparison/ResultComparison';
 import { NdviPanel } from '../components/NdviPanel/NdviPanel';
 import { searchCloudyImages, analyzeImage, analyzeUpload, getBackendStatus, fetchNdviSeries, ApiError } from '../api/client';
-import type { LocationPoint, CandidateImage, AnalysisResult, BackendStatus, NdviPoint } from '../types';
+import type { LocationPoint, CandidateImage, AnalysisResult, BackendStatus, NdviPoint, UploadFiles } from '../types';
 import { addDays, todayStr, monthsAgoStr } from '../utils/date';
 import './Dashboard.css';
 
@@ -38,6 +38,7 @@ export function Dashboard({ onHome }: DashboardProps) {
   const [ndviMode, setNdviMode] = useState('demo_baseline');
   const [ndviLoading, setNdviLoading] = useState(false);
   const [ndviError, setNdviError] = useState<string | null>(null);
+  const ndviRequestRef = useRef(0);
 
   // Explicit navigation override: lets the user go back a stage without
   // discarding the collected state.
@@ -57,8 +58,19 @@ export function Dashboard({ onHome }: DashboardProps) {
   const goTo = (s: Step) => setStepOverride(s);
   const clearOverride = () => setStepOverride(null);
 
+  // A new region or a new result must never be overwritten by an older request.
+  const cancelAnalysis = () => {
+    analyzeAbortRef.current?.abort();
+    setAnalyzeLoading(false);
+  };
+
   const handleSearch = async () => {
     if (!point) return;
+    cancelAnalysis();
+    ndviRequestRef.current += 1;
+    setNdviPoints([]);
+    setNdviError(null);
+    setNdviLoading(false);
     setSearchLoading(true);
     setSearchError(null);
     setSelectedCandidate(null);
@@ -109,7 +121,9 @@ export function Dashboard({ onHome }: DashboardProps) {
     }
   };
 
-  const handleUpload = async (files: { combined?: File; sar?: File; s2?: File }) => {
+  const handleUpload = async (files: UploadFiles) => {
+    cancelAnalysis();
+    setSelectedCandidate(null);
     setAnalyzeLoading(true);
     setAnalyzeError(null);
     setResult(null);
@@ -125,16 +139,18 @@ export function Dashboard({ onHome }: DashboardProps) {
 
   const handleBuildNdvi = async () => {
     if (!point) return;
+    const request = ++ndviRequestRef.current;
     setNdviLoading(true);
     setNdviError(null);
     try {
       const res = await fetchNdviSeries({ ...point, start_date: startDate, end_date: endDate });
+      if (request !== ndviRequestRef.current) return;
       setNdviPoints(res.points);
       setNdviMode(res.model_mode);
     } catch (err) {
-      setNdviError(err instanceof ApiError ? err.message : 'NDVI series failed');
+      if (request === ndviRequestRef.current) setNdviError(err instanceof ApiError ? err.message : 'NDVI series failed');
     } finally {
-      setNdviLoading(false);
+      if (request === ndviRequestRef.current) setNdviLoading(false);
     }
   };
 
@@ -225,7 +241,7 @@ export function Dashboard({ onHome }: DashboardProps) {
         {step === 'result' && (
           <section className="stage stage-result">
             <div className="stage-result__head">
-              <button className="stage-back" onClick={() => goTo('select')}>← Step 02</button>
+              <button className="stage-back" onClick={() => goTo(selectedCandidate ? 'select' : 'locate')}>← {selectedCandidate ? 'Step 02' : 'Back'}</button>
               <div>
                 <h2 className="stage-title">Before / after &amp; season curve</h2>
                 <p className="stage-subtitle">
@@ -239,7 +255,7 @@ export function Dashboard({ onHome }: DashboardProps) {
               <div className="stage-result__comparison dashboard__panel">
                 <ResultComparison result={result} loading={analyzeLoading} error={analyzeError} />
               </div>
-              <div className="stage-result__ndvi dashboard__panel">
+              {selectedCandidate && <div className="stage-result__ndvi dashboard__panel">
                 <NdviPanel
                   points={ndviPoints}
                   modelMode={ndviMode}
@@ -248,7 +264,7 @@ export function Dashboard({ onHome }: DashboardProps) {
                   onBuild={handleBuildNdvi}
                   canBuild={Boolean(point) && !ndviLoading}
                 />
-              </div>
+              </div>}
             </div>
           </section>
         )}

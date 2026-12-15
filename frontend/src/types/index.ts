@@ -22,6 +22,7 @@ export interface SearchResponse {
 
 export interface AnalyzeMetadata {
   s2_date: string;
+  prior_date: string | null;
   s1_date: string;
   s1_days_gap: number;
   s1_orbit_pass: string;
@@ -41,6 +42,7 @@ export interface AnalyzeResponse {
   cleaned_img: string;
   sar_img: string;
   ground_truth_img: string;
+  prior_img: string | null;
   metadata: AnalyzeMetadata;
 }
 
@@ -58,6 +60,7 @@ export interface UploadAnalyzeResponse {
   cleaned_img: string;
   sar_img: string;
   ground_truth_img: null;
+  prior_img: string | null;
   metadata: UploadDiagnostics;
 }
 
@@ -91,4 +94,11 @@ export function cloudSeverity(percent: number): CloudSeverity {
   if (percent < 20) return 'low';
   if (percent < 60) return 'medium';
   return 'high';
+}
+
+export interface UploadFiles {
+  combined?: File;
+  sar?: File;
+  s2?: File;
+  prior?: File;
 }

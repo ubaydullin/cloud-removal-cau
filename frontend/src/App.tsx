@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Dashboard } from './pages/Dashboard';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LandingPage } from './pages/LandingPage';
+
+// The map and API client are only needed after the landing page.
+const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
 
 function App() {
   const [isAnalysisRoute, setIsAnalysisRoute] = useState(() => window.location.hash === '#/analysis');
@@ -18,7 +20,7 @@ function App() {
   };
 
   return isAnalysisRoute
-    ? <Dashboard onHome={openHome} />
+    ? <Suspense fallback={null}><Dashboard onHome={openHome} /></Suspense>
     : <LandingPage onStartAnalysis={openAnalysis} />;
 }
 

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { UploadFiles } from '../../types';
 import './UploadPanel.css';
 
 type UploadKind = 'combined' | 'separate';
@@ -60,7 +61,7 @@ function DropField({ label, help, file, onChange }: DropFieldProps) {
 interface UploadPanelProps {
   loading: boolean;
   error: string | null;
-  onSubmit: (files: { combined?: File; sar?: File; s2?: File }) => void;
+  onSubmit: (files: UploadFiles) => void;
 }
 
 export function UploadPanel({ loading, error, onSubmit }: UploadPanelProps) {
@@ -68,6 +69,7 @@ export function UploadPanel({ loading, error, onSubmit }: UploadPanelProps) {
   const [combined, setCombined] = useState<File | null>(null);
   const [sar, setSar] = useState<File | null>(null);
   const [s2, setS2] = useState<File | null>(null);
+  const [prior, setPrior] = useState<File | null>(null);
   const valid = kind === 'combined' ? Boolean(combined) : Boolean(sar && s2);
 
   return (
@@ -93,12 +95,17 @@ export function UploadPanel({ loading, error, onSubmit }: UploadPanelProps) {
         </>
       )}
 
+      <DropField label="Last clear Sentinel-2 image (recommended)" help="12 or 13 raw bands of the same place, taken before the cloudy date. Without it the model sees only radar under thick cloud." file={prior} onChange={setPrior} />
+
       {error && <p className="upload-panel__error" role="alert">{error}</p>}
       <button
         className="upload-panel__submit"
         type="button"
         disabled={!valid || loading}
-        onClick={() => onSubmit(kind === 'combined' ? { combined: combined! } : { sar: sar!, s2: s2! })}
+        onClick={() => onSubmit({
+          ...(kind === 'combined' ? { combined: combined! } : { sar: sar!, s2: s2! }),
+          prior: prior ?? undefined,
+        })}
       >
         {loading ? 'Running inference…' : 'Run model on my files'}
       </button>

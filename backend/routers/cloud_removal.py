@@ -9,7 +9,7 @@ from schemas.cloud_removal import (
 from services.gee_service import search_cloudy_images, load_best_pair, compute_ndvi_series
 from services.cloud_removal_inference import run_cloud_removal, MODEL_AVAILABLE
 from image_processing.image_utils import numpy_to_base64
-from services.upload_service import prepare_upload_input, read_raster_upload
+from services.upload_service import prepare_prior, prepare_upload_input, read_raster_upload
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["Cloud Removal"])
@@ -52,13 +52,13 @@ def ndvi_series(req: SearchRequest):
 @router.post("/analyze", response_model=AnalyzeResponse)
 def analyze(req: AnalyzeRequest):
     try:
-        combined, reference, metadata, cloud_mask = load_best_pair(
+        combined, reference, metadata, cloud_mask, prior = load_best_pair(
             lon        = req.lon,
             lat        = req.lat,
             start_date = req.start_date.isoformat(),
             end_date   = req.end_date.isoformat()
         )
-        result = run_cloud_removal(combined, reference, cloud_mask)
+        result = run_cloud_removal(combined, reference, cloud_mask, prior)
 
         return {
             "status":      "success",
@@ -66,6 +66,7 @@ def analyze(req: AnalyzeRequest):
             "cleaned_img": result['cleaned_b64'],
             "sar_img":     numpy_to_base64(result['sar_rgb']),
             "ground_truth_img": result['reference_b64'],
+            "prior_img":   result['prior_b64'],
             "metadata":    {**metadata, "model_mode": result['mode']}
         }
 
@@ -79,6 +80,7 @@ def analyze_upload(
     combined_file: Optional[UploadFile] = File(default=None, description="15-band .npy or GeoTIFF [VV,VH,B1...B12]"),
     sar_file: Optional[UploadFile] = File(default=None, description="2-band raw-dB SAR .npy or GeoTIFF [VV,VH]"),
     s2_file: Optional[UploadFile] = File(default=None, description="12/13-band raw S2 .npy or GeoTIFF"),
+    prior_file: Optional[UploadFile] = File(default=None, description="Optional last clear S2 image, 12/13 raw bands"),
 ):
     """Run inference from raw uploaded rasters, without fetching imagery from GEE."""
     try:
@@ -86,7 +88,7 @@ def analyze_upload(
         if not supplied:
             raise ValueError("Provide one combined_file, or both sar_file and s2_file.")
         arrays = {}
-        for field_name, upload in (("combined", combined_file), ("sar", sar_file), ("s2", s2_file)):
+        for field_name, upload in (("combined", combined_file), ("sar", sar_file), ("s2", s2_file), ("prior", prior_file)):
             if upload is not None:
                 payload = upload.file.read()
                 if not payload:
@@ -94,6 +96,7 @@ def analyze_upload(
                 if len(payload) > 200 * 1024 * 1024:
                     raise ValueError(f"{field_name}_file exceeds the 200 MB upload limit.")
                 arrays[field_name] = read_raster_upload(payload, upload.filename)
+        prior = prepare_prior(arrays.pop("prior")) if "prior" in arrays else None
         model_input, diagnostics = prepare_upload_input(**arrays)
     except ValueError as exc:
         logger.warning("/analyze-upload validation error: %s", exc)
@@ -103,13 +106,14 @@ def analyze_upload(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     try:
-        result = run_cloud_removal(model_input)
+        result = run_cloud_removal(model_input, prior=prior)
         return {
             "status": "success",
             "cloudy_img":  result["cloudy_b64"],
             "cleaned_img": result["cleaned_b64"],
             "sar_img":     numpy_to_base64(result["sar_rgb"]),
             "ground_truth_img": None,
+            "prior_img":   result["prior_b64"],
             "metadata": {**diagnostics, "model_mode": result["mode"]},
         }
     except Exception as exc:

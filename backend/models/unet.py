@@ -95,7 +95,7 @@ class UNetAttention(nn.Module):
         self.out = nn.Conv2d(64, out_ch, kernel_size=1)
         self.sigmoid = nn.Sigmoid()
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def features(self, x: torch.Tensor) -> torch.Tensor:
         e1 = self.enc1(x)
         e2 = self.enc2(self.pool(e1))
         e3 = self.enc3(self.pool(e2))
@@ -119,4 +119,27 @@ class UNetAttention(nn.Module):
         e1 = self.att1(g=d1, x=e1)
         d1 = self.dec1(torch.cat([d1, e1], dim=1))
 
-        return self.sigmoid(self.out(d1))
+        return d1
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.sigmoid(self.out(self.features(x)))
+
+
+class TemporalUNet(UNetAttention):
+    """v5, same network as src_fine_tuning/model.py: prior + gate * (cloudy - prior) + change.
+
+    Input = 15 bands + last clear S2 (13). An all-zero prior switches to the direct head.
+    """
+    def __init__(self, out_ch: int = 13):
+        super().__init__(in_ch=15 + out_ch, out_ch=out_ch)
+        self.change = nn.Conv2d(64, out_ch, kernel_size=1)
+        self.gate = nn.Conv2d(64, 1, kernel_size=1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        prior = x[:, 15:]
+        features = self.features(x)
+        has_prior = (prior.abs().amax((1, 2, 3), keepdim=True) > 0).float()
+        direct = self.sigmoid(self.out(features))
+        gate = self.sigmoid(self.gate(features))
+        temporal = prior + gate * (x[:, 2:15] - prior) + self.change(features)
+        return (has_prior * temporal + (1 - has_prior) * direct).clamp(0, 1)

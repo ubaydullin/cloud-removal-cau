@@ -112,7 +112,7 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
         <span className="result-comparison__tag result-comparison__tag--right">Model output</span>
       </div>
 
-      <div className={`result-comparison__references${isUpload ? ' result-comparison__references--upload' : ''}`}>
+      <div className={`result-comparison__references`}>
         <figure>
           <img src={toDataUrl(result.sar_img)} alt="Sentinel-1 VV/VH SAR visualization" />
           <figcaption>
@@ -123,10 +123,17 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
             </>}
           </figcaption>
         </figure>
+        {result.prior_img && <figure>
+          <img src={toDataUrl(result.prior_img)} alt="Last clear Sentinel-2 image before the cloudy date" />
+          <figcaption>
+            <strong>Last clear Sentinel-2 image</strong>
+            <span>Model input{!isUpload && result.metadata.prior_date ? ` · ${result.metadata.prior_date}` : ''}</span>
+          </figcaption>
+        </figure>}
         {!isUpload && <figure>
           <img src={toDataUrl(result.ground_truth_img)} alt="Low-cloud Sentinel-2 reference image" />
           <figcaption>
-            <strong>Lowest-cloud Sentinel-2 reference found nearby</strong>
+            <strong>Reference for checking (not seen by the model)</strong>
             <span>
               {result.metadata.reference_date} · {result.metadata.reference_cloud_percent}% cloud
             </span>

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { SearchParams, SearchResponse, AnalyzeResponse, UploadAnalyzeResponse, BackendStatus, NdviSeriesResponse } from '../types';
+import type { SearchParams, SearchResponse, AnalyzeResponse, UploadAnalyzeResponse, UploadFiles, BackendStatus, NdviSeriesResponse } from '../types';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
@@ -55,14 +55,17 @@ export async function analyzeImage(params: SearchParams, signal?: AbortSignal): 
   }
 }
 
-export async function analyzeUpload(files: { combined?: File; sar?: File; s2?: File }): Promise<UploadAnalyzeResponse> {
+export async function analyzeUpload(files: UploadFiles): Promise<UploadAnalyzeResponse> {
   const form = new FormData();
   if (files.combined) form.append('combined_file', files.combined);
   if (files.sar) form.append('sar_file', files.sar);
   if (files.s2) form.append('s2_file', files.s2);
+  if (files.prior) form.append('prior_file', files.prior);
   try {
     // Do not set Content-Type manually; Axios adds the multipart boundary.
-    const { data } = await client.post<UploadAnalyzeResponse>('/api/analyze-upload', form);
+    const { data } = await client.post<UploadAnalyzeResponse>('/api/analyze-upload', form, {
+      headers: { 'Content-Type': undefined },
+    });
     return data;
   } catch (err) {
     throw toApiError(err);

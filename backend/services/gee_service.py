@@ -1,6 +1,7 @@
 import logging
 import io
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 # Simple in-memory TTL cache for expensive GEE round-trips (per-process).
 _CACHE: dict[tuple, tuple[float, object]] = {}
 _CACHE_TTL_SECONDS = 7200
+_CACHE_MAX_ITEMS = 64
 
 
 def _cache_get(key: tuple):
@@ -33,6 +35,8 @@ def _cache_get(key: tuple):
 
 
 def _cache_put(key: tuple, value: object) -> None:
+    if len(_CACHE) >= _CACHE_MAX_ITEMS:
+        _CACHE.pop(next(iter(_CACHE)), None)     # oldest first
     _CACHE[key] = (time.time(), value)
 
 def init_gee() -> None:
@@ -221,7 +225,7 @@ def _find_reference_s2(
     region: ee.Geometry,
     cloudy_date: datetime,
     target_crs: str,
-    exclude_index: Optional[str] = None,
+    exclude_dates: tuple[datetime, ...] = (),
 ) -> tuple[np.ndarray, datetime, float]:
     """Find a low-cloud S2 image near the cloudy acquisition as a GT proxy."""
     window = settings.reference_date_window
@@ -234,9 +238,10 @@ def _find_reference_s2(
           .filterDate(start, end)
           .sort('CLOUDY_PIXEL_PERCENTAGE', True)
     )
-    if exclude_index:
-        # Never hand back the cloudy target itself as "ground truth".
-        collection = collection.filter(ee.Filter.neq('system:index', exclude_index))
+    for used in exclude_dates:
+        # Never hand back a model input as "ground truth". Excluded by day, not id:
+        # neighbouring MGRS tiles repeat the same overpass under another id.
+        collection = collection.filter(_not_on_day(used))
 
     if collection.size().getInfo() == 0:
         raise ValueError(
@@ -255,6 +260,44 @@ def _find_reference_s2(
         cloud_percent,
     )
     return reference, reference_date, cloud_percent
+
+
+def _not_on_day(when: datetime) -> ee.Filter:
+    day = datetime(when.year, when.month, when.day)
+    return ee.Filter.date(day, day + timedelta(days=1)).Not()
+
+
+def _find_prior_s2(
+    region: ee.Geometry,
+    cloudy_date: datetime,
+    target_crs: str,
+) -> tuple[Optional[np.ndarray], Optional[datetime]]:
+    """Last clear S2 image before the cloudy date: the temporal input of the v5 model."""
+    day = datetime(cloudy_date.year, cloudy_date.month, cloudy_date.day)
+    collection = (
+        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+          .filterBounds(region)
+          .filter(ee.Filter.contains('.geo', region))
+          .filterDate(day - timedelta(days=settings.prior_date_window), day)
+          .filter(ee.Filter.lte('CLOUDY_PIXEL_PERCENTAGE', 10))
+          .sort('system:time_start', False)
+    )
+    if collection.size().getInfo() == 0:
+        logger.warning("No clear S2 image in the %s days before the target", settings.prior_date_window)
+        return None, None
+    image = collection.first()
+    date = datetime.utcfromtimestamp(image.get('system:time_start').getInfo() / 1000)
+    raw = _ee_to_numpy(_reproject_s2(image, target_crs), region)
+    return normalize_s2(insert_zero_b10(raw)), date
+
+
+def _one_per_day(features: list[dict]) -> list[dict]:
+    """Neighbouring MGRS tiles list one overpass twice; keep the first image of each date."""
+    by_day: dict[str, dict] = {}
+    for item in features:
+        ms = item['properties'].get('system:time_start', 0)
+        by_day.setdefault(datetime.utcfromtimestamp(ms / 1000).strftime('%Y-%m-%d'), item)
+    return list(by_day.values())
 
 
 def _thumbnail_url(image_id: str, region: ee.Geometry) -> Optional[str]:
@@ -321,17 +364,20 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
     # Single getInfo: id, date and scene-level cloud metadata per candidate.
     features = collection.getInfo()['features']
     candidates = []
-    for item in features:
+    for item in _one_per_day(features):
         props = item['properties']
         date_ms = props.get('system:time_start', 0)
         candidates.append({
             'date': datetime.utcfromtimestamp(date_ms / 1000).strftime('%Y-%m-%d'),
             'cloud_percent': round(float(props.get('CLOUDY_PIXEL_PERCENTAGE', 0)), 1),
             'image_id': item['id'],
-            'thumbnail_url': _thumbnail_url(item['id'], region),
         })
 
     candidates = _select_cloud_diversity(candidates, settings.max_candidates)
+    with ThreadPoolExecutor(8) as pool:      # one request per shown card, all at once
+        urls = list(pool.map(lambda c: _thumbnail_url(c['image_id'], region), candidates))
+    for candidate, url in zip(candidates, urls):
+        candidate['thumbnail_url'] = url
     _cache_put(cache_key, candidates)
 
     logger.info("Found %d candidates for lon=%s, lat=%s (metadata-based)", len(candidates), lon, lat)
@@ -373,7 +419,7 @@ def compute_ndvi_series(
 
     # Classify by scene metadata first (no extra requests).
     items = []
-    for item in features:
+    for item in _one_per_day(features):
         props = item['properties']
         items.append({
             'id': item['id'],
@@ -383,15 +429,14 @@ def compute_ndvi_series(
     cloudy = sorted([it for it in items if it['cloud'] > 20], key=lambda x: -x['cloud'])
     reconstruct_ids = {it['id'] for it in cloudy[:max_reconstruct]}
 
-    points: list[dict] = []
-    for it in items:
+    def build_point(it: dict) -> dict:
         point = {'date': it['date'].strftime('%Y-%m-%d'),
                  'cloud_percent': round(it['cloud'], 1),
                  'source': None, 'ndvi': None}
         try:
             image = ee.Image(it['id'])
             if it['id'] in reconstruct_ids:
-                # Reconstruct: cloudy S2 + nearest S1 + nearest clear reference.
+                # Reconstruct: cloudy S2 + nearest S1 + last clear S2 before it.
                 s2_raw_12 = _ee_to_numpy(
                     _reproject_s2(image, target_crs), region,
                     expected_bands=S2_SOURCE_BANDS, request_name="NDVI cloudy S2",
@@ -403,12 +448,10 @@ def compute_ndvi_series(
                     expected_bands=S1_BANDS, request_name="NDVI S1",
                 )
                 combined, _diag = preprocess_model_input(s1_raw, s2_raw)
-                reference_arr, _ref_date, _ref_cloud = _find_reference_s2(
-                    region, it['date'], target_crs, exclude_index=it['id'].split('/')[-1]
-                )
+                prior, _prior_date = _find_prior_s2(region, it['date'], target_crs)
                 cloud_prob = _cloud_probability_array(image, region, target_crs)
                 cloud_mask = (cloud_prob >= settings.cloud_probability_threshold).astype(np.float32)
-                pred13, mode = predict_reflectance(combined, reference_arr, cloud_mask)
+                pred13, mode = predict_reflectance(combined, prior, cloud_mask)
                 # The reconstructed pixels ARE the product here — filtering them
                 # out by the cloud mask would return null on ~100% cloudy dates.
                 point['ndvi'] = mean_ndvi(pred13)
@@ -429,8 +472,11 @@ def compute_ndvi_series(
             logger.warning("NDVI point failed for %s: %s", point['date'], exc)
             point['source'] = 'error'
             point['error'] = str(exc)[:200]
-        points.append(point)
         logger.info("NDVI %s: %s (%s)", point['date'], point['ndvi'], point['source'])
+        return point
+
+    with ThreadPoolExecutor(6) as pool:
+        points = list(pool.map(build_point, items))
 
     _cache_put(cache_key, points)
     return points
@@ -441,7 +487,12 @@ def load_best_pair(
     lat: float,
     start_date: str,
     end_date: str,
-) -> tuple[np.ndarray, np.ndarray, dict, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, dict, np.ndarray, Optional[np.ndarray]]:
+    cache_key = ("pair", round(lon, 4), round(lat, 4), start_date, end_date)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     region = _get_region(lon, lat)
     target_crs = _utm_epsg_from_lon_lat(lon, lat)
 
@@ -462,43 +513,41 @@ def load_best_pair(
 
     s2_props      = s2_image.getInfo()['properties']
     s2_date       = datetime.utcfromtimestamp(s2_props['system:time_start'] / 1000)
-    cloud_percent = _cloud_mask_percent(s2_source, region)
 
-    cloud_prob = _cloud_probability_array(s2_source, region, target_crs)
+    def fetch_s1():
+        image, date, meta = _find_s1_image(region, s2_date, target_crs)
+        return _ee_to_numpy(image, region, expected_bands=S1_BANDS,
+                            request_name="S1 model-input request"), date, meta
+
+    def fetch_prior_and_reference():
+        prior, prior_date = _find_prior_s2(region, s2_date, target_crs)
+        used = (s2_date,) if prior_date is None else (s2_date, prior_date)
+        return prior, prior_date, _find_reference_s2(region, s2_date, target_crs, exclude_dates=used)
+
+    # Independent Earth Engine round-trips: run them side by side.
+    with ThreadPoolExecutor(4) as pool:
+        f_prob = pool.submit(_cloud_probability_array, s2_source, region, target_crs)
+        f_s2 = pool.submit(_ee_to_numpy, s2_image, region, expected_bands=S2_SOURCE_BANDS,
+                           request_name="S2 model-input request")
+        f_s1 = pool.submit(fetch_s1)
+        f_refs = pool.submit(fetch_prior_and_reference)
+        cloud_prob, s2_raw_12 = f_prob.result(), f_s2.result()
+        s1_raw, s1_date, s1_metadata = f_s1.result()
+        prior, prior_date, (reference_arr, reference_date, reference_cloud) = f_refs.result()
+
     cloud_mask = (cloud_prob >= settings.cloud_probability_threshold).astype(np.float32)
-
-
-
-    logger.info(f"Best S2: {s2_date.strftime('%Y-%m-%d')} ({cloud_percent}% cloud)")
-
-    s1_image, s1_date, s1_metadata = _find_s1_image(region, s2_date, target_crs)
-
-    logger.info(f"Matched S1: {s1_date.strftime('%Y-%m-%d')}")
-
-    s2_raw_12 = _ee_to_numpy(
-        s2_image,
-        region,
-        expected_bands=S2_SOURCE_BANDS,
-        request_name="S2 model-input request",
-    )
+    cloud_percent = round(float(cloud_mask.mean() * 100), 1)
+    logger.info("S2 %s (%s%% cloud), S1 %s", s2_date.date(), cloud_percent, s1_date.date())
     s2_raw = insert_zero_b10(s2_raw_12)
     logger.info("S2 B10 fallback: inserted constant zero band at channel index 10")
-    s1_raw = _ee_to_numpy(
-        s1_image,
-        region,
-        expected_bands=S1_BANDS,
-        request_name="S1 model-input request",
-    )
     combined, _diagnostics = preprocess_model_input(s1_raw, s2_raw)
-    reference_arr, reference_date, reference_cloud = _find_reference_s2(
-        region, s2_date, target_crs, exclude_index=s2_props.get('system:index')
-    )
 
     metadata = {
         's2_date':       s2_date.strftime('%Y-%m-%d'),
         's1_date':       s1_date.strftime('%Y-%m-%d'),
         **s1_metadata,
         'cloud_percent': cloud_percent,
+        'prior_date':    prior_date.strftime('%Y-%m-%d') if prior_date else None,
         'reference_date': reference_date.strftime('%Y-%m-%d'),
         'reference_cloud_percent': reference_cloud,
         'cloud_probability_threshold': settings.cloud_probability_threshold,
@@ -506,4 +555,6 @@ def load_best_pair(
         'location':      {'lon': lon, 'lat': lat}
     }
 
-    return combined, reference_arr, metadata, cloud_mask
+    result = combined, reference_arr, metadata, cloud_mask, prior
+    _cache_put(cache_key, result)
+    return result

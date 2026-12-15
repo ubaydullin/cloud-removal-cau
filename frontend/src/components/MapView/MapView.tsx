@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { MapContainer, TileLayer, Marker, Circle, useMapEvents } from 'react-leaflet';
+import { useCallback, useEffect } from 'react';
+import { MapContainer, TileLayer, Marker, Rectangle, useMap, useMapEvents } from 'react-leaflet';
 import type { LatLngExpression } from 'leaflet';
 import L from 'leaflet';
 import type { LocationPoint } from '../../types';
@@ -12,7 +12,7 @@ const selectedPointIcon = L.divIcon({
   iconAnchor: [17, 17],
 });
 
-const AOI_RADIUS_METERS = 640;
+const PATCH_SIDE_METERS = 2560; // 256 px at 10 m
 
 const TASHKENT_CENTER: LatLngExpression = [41.3111, 69.2797];
 
@@ -26,6 +26,15 @@ function ClickHandler({ onPick }: ClickHandlerProps) {
       onPick({ lon: Number(e.latlng.lng.toFixed(6)), lat: Number(e.latlng.lat.toFixed(6)) });
     },
   });
+  return null;
+}
+
+// Typed coordinates may be anywhere: bring the point into view.
+function FollowPoint({ point }: { point: LocationPoint | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (point && !map.getBounds().contains([point.lat, point.lon])) map.setView([point.lat, point.lon]);
+  }, [map, point]);
   return null;
 }
 
@@ -56,12 +65,12 @@ export function MapView({ point, onPick }: MapViewProps) {
           maxZoom={19}
         />
         <ClickHandler onPick={handlePick} />
+        <FollowPoint point={point} />
         {point && (
           <>
             <Marker position={[point.lat, point.lon]} icon={selectedPointIcon} />
-            <Circle
-              center={[point.lat, point.lon]}
-              radius={AOI_RADIUS_METERS}
+            <Rectangle
+              bounds={L.latLng(point.lat, point.lon).toBounds(PATCH_SIDE_METERS)}
               pathOptions={{
                 color: '#3fd6c0',
                 weight: 1.5,

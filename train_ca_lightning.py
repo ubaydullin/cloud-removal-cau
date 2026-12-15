@@ -56,7 +56,7 @@ def ee_init():
         pass
     print('\n' + '=' * 70)
     print('НУЖНА АВТОРИЗАЦИЯ EARTH ENGINE. Сейчас откроется ссылка —')
-    print('открой её в браузере, войди под ' + 'ubayakbar760@gmail.com' + ',')
+    print('открой её в браузере, войди в свой аккаунт Google,')
     print('и вставь код обратно в терминал (CLI сделает всё сам).')
     print('=' * 70, flush=True)
     import subprocess

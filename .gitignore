@@ -153,3 +153,7 @@ ehthumbs.db
 *proposal*
 *.docx
 CS1_2_23_Proposal.pdf
+
+# Final project: corpus, runs and weights stay local; measured results and demo rasters are tracked
+output_data/
+!demo/*.npy
