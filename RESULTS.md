@@ -1,29 +1,44 @@
-# Evaluation Results — Regional Model v4 vs Baseline v3
+# Results
 
-Shared protocol: `src_fine_tuning/evaluate.py`, identical held-out test corpus
-(144 patches of 256×256, per-tile split — no leakage), identical normalization.
+All numbers come from [`results/metrics.json`](results/metrics.json) (per patch: `results/per_patch.json`).
+Patches are 256 x 256 px at 10 m, metrics use the 12 real bands. Paper: [`submission/P36_paper.pdf`](submission/P36_paper.pdf).
 
-| Metric | v4 regional (ours) | v3 baseline | Improvement |
-|---|---|---|---|
-| SSIM ↑ | **0.8341** | 0.4679 | ×1.8 |
-| PSNR ↑ (dB) | **29.34** | 10.46 | +18.9 dB |
-| NDVI MAE ↓ | **0.0849** | 0.3048 | ×3.6 |
-| SAM ↓ (°) | **5.28** | 29.02 | ×5.5 |
+## Uzbekistan, external test: Namangan and Termez (28 patches, in no training set)
 
-- **v4 regional**: Attention U-Net (34.88M params) fine-tuned on the 15-tile /
-  5-country Central Asian corpus (752 patches, stride-128 + 8-fold geometric
-  augmentation), warm start from v3.
-- **v3 baseline**: same architecture trained only on the Uzbek subset.
+| Method | PSNR, dB ↑ | SSIM ↑ | SAM, ° ↓ | NDVI error ↓ |
+|---|---|---|---|---|
+| Cloudy input | 22.16 | 0.712 | 12.40 | 0.106 |
+| UnCRtainTS, public one-date weights | 21.17 | 0.629 | 18.89 | 0.265 |
+| Single-date v4 | 26.78 | 0.787 | 7.92 | 0.082 |
+| Copy of last clear image | 32.98 | 0.929 | 3.96 | 0.062 |
+| Cloud-mask fill | 32.24 | 0.921 | 4.01 | 0.061 |
+| **Temporal v5 (ours)** | 33.00 | 0.928 | 4.26 | 0.047 |
 
-Interpretation: the Uzbek-only baseline does not transfer to unseen Central
-Asian regions (NDVI MAE 0.30 exceeds the seasonal NDVI amplitude itself).
-Regional fine-tuning restores agronomically usable spectra
-(NDVI MAE 0.085 < ±0.1 tolerance commonly required for crop-status
-classification) with near-photometric spectral fidelity (SAM 5.3°).
+## Uzbekistan, cross-validation by location (6 locations, 80 patches)
 
-Full-res demo renders (same input scene, both models):
-`report_assets/v4_compare/` — cloudy input, v3 output, v4 output, ground truth.
+| Method | PSNR, dB ↑ | SSIM ↑ | SAM, ° ↓ | NDVI error ↓ |
+|---|---|---|---|---|
+| Cloudy input | 14.33 | 0.541 | 17.60 | 0.163 |
+| UnCRtainTS, public one-date weights | 21.37 | 0.604 | 18.32 | 0.227 |
+| Copy of last clear image | 28.67 | 0.850 | 5.69 | 0.085 |
+| Cloud-mask fill | 28.16 | 0.843 | 5.96 | 0.086 |
+| **Temporal v5 (ours)** | 28.71 | 0.854 | 5.66 | 0.083 |
 
-Weights are distributed separately (139 MB each, not committed):
-- `finetuned_uzbekistan_v3.pth` — Uzbek-subset baseline
-- `finetuned_uzbekistan_v4.pth` — regional model (deployed in `backend/weights/`)
+## All 7 external locations in Central Asia (107 patches)
+
+| Method | PSNR, dB ↑ | SSIM ↑ | SAM, ° ↓ | NDVI error ↓ |
+|---|---|---|---|---|
+| Cloudy input | 17.10 | 0.601 | 17.16 | 0.190 |
+| UnCRtainTS, public one-date weights | 20.00 | 0.592 | 21.88 | 0.239 |
+| Single-date v4 | 25.42 | 0.740 | 7.65 | 0.120 |
+| Copy of last clear image | 30.43 | 0.895 | 4.44 | 0.074 |
+| Cloud-mask fill | 29.49 | 0.885 | 4.63 | 0.073 |
+| **Temporal v5 (ours)** | 30.56 | 0.897 | 4.59 | 0.069 |
+
+## How to read this
+
+- v5 is far ahead of the single-date v4: +6.2 dB on the Uzbek test.
+- v5 and a plain copy of the last clear image are level in PSNR. v5 has the lower NDVI error on the two Uzbek test places,
+  mostly Termez in spring under full cloud. In cross-validation the two are level.
+- Two places and 28 patches are a small test. Differences of a few tenths of a dB are not meaningful.
+- v4 and v5 differ in the input and in the training recipe.

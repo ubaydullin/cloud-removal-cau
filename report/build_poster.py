@@ -80,21 +80,21 @@ text(L, 79, 540, 24, [('Ruslan Axmedov (230183)     Saidakbar Ubaydullin (230557
                       ('Central Asian University  ·  Computer Vision 4-COV-10-413  ·  Project P36 AgroCloud Temporal Lab  ·  Fall 2026', dict(size=25, color=GREY))], gap=4)
 
 y = 112
-section(L, y, HALF, 92, 'Research question')
+section(L, y, HALF, 98, 'Research question')
 text(L + 10, y + 27, HALF - 20, 64, [
     ('Does the last clear image of the same place improve cloud removal at unseen locations in Uzbekistan, compared with a '
-     'single-date network and with simply reusing that image?', dict(size=30, color=INK, bold=True)),
+     'single-date network and with simply reusing that image?', dict(size=28, color=INK, bold=True)),
     'Clouds hide fields exactly when farmers need the vegetation index (NDVI).'], 26)
-section(R, y, HALF, 92, 'Gap in prior work')
+section(R, y, HALF, 98, 'Gap in prior work')
 text(R + 10, y + 27, HALF - 20, 64, [
     'Single-date SAR-optical networks (DSen2-CR, 2020) see only radar under full cloud, so colour is guessed.',
-    'Multi-date networks (UnCRtainTS, 2023) are rarely compared with the simplest rival: a copy of the last clear image.',
-    'We make that copy our main baseline.'], 26)
+    'Multi-date networks (UnCRtainTS, 2023) are trained on global benchmarks, not on Uzbek fields and their NDVI.',
+    'The simplest rival is a copy of the last clear image. We make it our main baseline.'], 25, gap=6)
 
-y = 212
+y = 217
 section(L, y, W, 112, 'Method: start from the last clear image, predict only what changed', 'E6F0FA')
 text(L, y + 28, W, 22, 'output  =  prior  +  gate × (cloudy − prior)  +  change', 58, INK, True, PP_ALIGN.CENTER)
-for i, (h, b) in enumerate((('Input, 28 bands', 'Cloudy Sentinel-2 (13), Sentinel-1 radar (2), last clear Sentinel-2 (13).'),
+for i, (h, b) in enumerate((('Input, 28 bands', 'Cloudy image (13), radar (2), last clear image (13).'),
                             ('prior', 'The last clear image, always older than the cloudy date.'),
                             ('gate', '0 to 1 per pixel. Takes today’s pixel where the sky is clear.'),
                             ('change', 'What changed on the ground, from radar and the visible parts.'))):
@@ -102,14 +102,14 @@ for i, (h, b) in enumerate((('Input, 28 bands', 'Cloudy Sentinel-2 (13), Sentine
     box(x, y + 57, 128, 47)
     text(x + 6, y + 61, 117, 42, [(h, dict(size=30, bold=True, color=BLUE)), (b, dict(size=24))], gap=3)
 
-y = 332
-section(L, y, HALF, 186, 'Fair test: split by location')
-s.shapes.add_picture(uzmap, Mm(L + 8), Mm(y + 25), width=Mm(HALF - 16))
-text(L + 10, y + 143, HALF - 20, 42, [
+y = 336
+section(L, y, HALF, 194, 'Fair test: split by location')
+s.shapes.add_picture(uzmap, Mm(L + 32), Mm(y + 22), height=Mm(124))
+text(L + 10, y + 150, HALF - 20, 42, [
     'Uzbekistan: 8 places, 41 scenes, 198 patches (256 × 256 px, 10 m).',
     'Namangan and Termez are in no training set. Training also uses four neighbouring countries (99 scenes, 473 patches).'], 25, gap=5)
 
-section(R, y, HALF, 186, 'Results: Namangan and Termez')
+section(R, y, HALF, 194, 'Results: Namangan and Termez')
 cols = ((0, 118), (118, 46), (166, 40), (208, 46))
 for (cx, cw), h in zip(cols, ('Method', 'PSNR, dB ↑', 'SSIM ↑', 'NDVI error ↓')):
     text(R + 10 + cx, y + 28, cw, 10, h, 23, GREY, True)
@@ -126,16 +126,16 @@ text(R + 10, y + 127, HALF - 20, 58, [
     (f"{e5['psnr'] - e4['psnr']:+.1f} dB over our single-date model. Level with the copy in PSNR, lower NDVI error.", dict(bold=True, color=INK, size=28)),
     f"Cross-validation, 6 other places ({c5['n_patches']} patches): v5 {c5['psnr']:.1f} dB and NDVI error {c5['ndvi_mae']:.3f}; "
     f"copy {cc['psnr']:.1f} dB and {cc['ndvi_mae']:.3f}. Here they are level.",
-    (f"n = {e5['n_patches']} patches, 2 places, spring and autumn 2025. ↑ higher is better, ↓ lower is better.", dict(size=22, color=GREY))], 25, gap=5)
+    (f"n = {e5['n_patches']} patches, 2 places, spring and autumn 2025. ↑ higher is better, ↓ lower is better.", dict(size=20, color=GREY))], 24, gap=4)
 
 LABELS = ('Cloudy input', 'Radar', 'Last clear image', 'Single-date v4', 'Temporal v5 (ours)', 'Truth')
-y = 526
-section(L, y, W, 130, 'Example: v4 blurs under cloud, v5 keeps the field borders')
+y = 537
+section(L, y, W, 126, 'Example: v4 blurs under cloud, v5 keeps the field borders')
 photo_row('example_typical', L + 10, y + 26, W - 20, LABELS)
 c = CAP['example_typical']
-text(L + 250, y + 119.5, W - 260, 9, f"Namangan, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud. Never used in training.", 22, GREY, align=PP_ALIGN.RIGHT)
+text(L + 380, y + 11, W - 390, 9, f"Namangan, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud", 22, GREY, align=PP_ALIGN.RIGHT)
 
-y = 664
+y = 670
 section(L, y, 340, 112, 'Failure case and limits')
 photo_row('failure_case', L + 10, y + 26, 320, ('Cloudy', 'Radar', 'Last clear', 'v4', 'v5 (ours)', 'Truth'))
 c = CAP['failure_case']
@@ -148,7 +148,7 @@ text(378, y + 26, 187, 86, [
     f"v5 matches its copy in PSNR and lowers NDVI error from {ec['ndvi_mae']:.3f} to {e5['ndvi_mae']:.3f} on two test places.",
     ('Next: all of Central Asia, more clear dates, a confidence map.', dict(color=BLUE, bold=True))], 25, gap=6)
 
-text(L, 785, W, 45, [
+text(L, 790, W, 45, [
     ('Code: github.com/ubaydullin/cloud-removal-cau     Live demo: web application on Sentinel data from Google Earth Engine', dict(bold=True, color=INK, size=25)),
     'Contains modified Copernicus Sentinel data 2024–2025. Base platform developed jointly with V. Ernazarov and Sh. Kurbanov.',
     'Backbone: Attention U-Net (Oktay et al., 2018). Baseline: UnCRtainTS (Ebel et al., 2023). DSen2-CR: Meraner et al., 2020. Border: Natural Earth.'], 21, GREY, gap=4)

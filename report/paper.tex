@@ -1,0 +1,211 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{graphicx,booktabs,amsmath,tikz,url}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta,positioning}
+\hypersetup{pdftitle={Seeing the Ground Under Clouds},pdfauthor={Ruslan Axmedov, Saidakbar Ubaydullin}}
+\input{tables.tex}
+\newcommand{\pic}[2]{\includegraphics[width=.155\textwidth]{../output_data/photos_final/#1__#2.png}}
+\newcommand{\photos}[1]{\pic{#1}{1_cloudy_input} & \pic{#1}{2_radar_input} & \pic{#1}{3_last_clear_input} & \pic{#1}{4_old_model_v4} & \pic{#1}{5_our_model_v5} & \pic{#1}{6_truth}}
+\begin{document}
+\title{Seeing the Ground Under Clouds: Temporal Cloud Removal for Sentinel-2 over Uzbekistan}
+\author{\IEEEauthorblockN{Ruslan Axmedov (230183) \qquad Saidakbar Ubaydullin (230557)}
+\IEEEauthorblockA{Central Asian University, Tashkent\\
+Computer Vision 4-COV-10-413, project P36 AgroCloud Temporal Lab, Fall 2026\\
+Code: \url{https://github.com/ubaydullin/cloud-removal-cau}}}
+\maketitle
+
+\begin{abstract}
+Clouds hide agricultural fields on many Sentinel-2 passes, often when a vegetation index is needed. We ask whether giving a radar-optical network the last clear image of the same place improves cloud removal at unseen locations in Uzbekistan, compared with a single-date network and with simply reusing that last clear image. Our temporal model predicts a gate and a surface change on top of the last clear image. On 28 patches from two Uzbek places that were in no training set, it reaches 33.00~dB PSNR and an NDVI error of 0.047. Our earlier single-date model reaches 26.78~dB and 0.082. The plain copy reaches 32.98~dB and 0.062. In cross-validation on six other Uzbek places the model and the copy are level. The last clear image therefore explains most of the gain, and the learned part helps NDVI only on the test places. We also present a web application that runs the model on live satellite data.
+\end{abstract}
+
+\section{Introduction}
+About 67\% of the Earth's surface is covered by clouds on average \cite{king}. For crop monitoring this leaves gaps in the series of the normalised difference vegetation index, NDVI $=(B8-B4)/(B8+B4)$. Sentinel-1 radar sees through clouds, but it measures structure and moisture, not colour. A network that receives only radar and a fully cloudy image must guess the colour of a field.
+
+A clear image of the same field usually exists from days or weeks before. Our research question is: \emph{does the last clear image improve cloud removal at unseen locations in Uzbekistan, compared with a single-date network and with simply reusing that image?} The second comparison matters, because over a short period a field changes little and a copy is hard to beat.
+
+Our contributions are (i) a temporal model that starts from the copy and learns only the difference, (ii) a corpus of 112 scenes from Uzbekistan and four neighbouring countries with a split by location, and (iii) an evaluation that includes the copy as a baseline and reports where the model does not improve on it.
+
+\section{Related Work}
+DSen2-CR \cite{dsen2cr} removes clouds from one date with a residual network that fuses radar and optical bands. SEN12MS-CR \cite{sen12mscr} provides a global paired benchmark for this task, and SEN12MS-CR-TS \cite{sen12mscrts} extends it to time series. UnCRtainTS \cite{uncrtaints} combines attention over time with predicted uncertainty. We use its public one-date weights as an external baseline. These benchmarks are global and are not specific to irrigated fields in Uzbekistan. Our backbone is the Attention U-Net \cite{attunet}, whose gates weight the skip connections.
+
+\section{Method}
+\textbf{Input and output.} The input has 28 channels at 10~m: a cloudy Sentinel-2 image $c$ (13 bands), Sentinel-1 backscatter $s$ (VV, VH), and the last clear Sentinel-2 image $p$, the \emph{prior} (13 bands), always older than $c$. The output is a cloud-free 13-band patch of $256\times256$ pixels. Band B10 does not exist in Level-2A data and is a constant zero.
+
+\textbf{Model.} An Attention U-Net with 34.9~M parameters produces features for two heads, a gate $g\in[0,1]$ with one value per pixel and a change $\Delta$ with 13 bands:
+\begin{equation}
+\hat{y} = p + g\,(c-p) + \Delta .
+\end{equation}
+The gate can take today's pixel where the sky is clear. The change describes what is new on the ground. Both heads start near zero, so the untrained model is close to the copy baseline. If no prior exists, a direct output head is used. Fig.~\ref{fig:method} shows the data flow.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,>={Stealth[length=1.6mm]},
+ b/.style={draw=blue!45!black,fill=blue!5,rounded corners=1.5pt,minimum height=6mm,align=center,inner sep=3pt}]
+\node[b,text width=19mm] (c) {Cloudy S2 $c$\\13 bands};
+\node[b,text width=19mm,below=2mm of c] (s) {Radar $s$\\2 bands};
+\node[b,text width=19mm,below=2mm of s] (p) {Last clear S2 $p$\\13 bands};
+\node[b,text width=17mm,right=6mm of s] (n) {Attention\\U-Net\\34.9 M};
+\node[b,text width=13mm,above right=1mm and 5mm of n] (g) {gate $g$};
+\node[b,text width=13mm,below right=1mm and 5mm of n] (d) {change $\Delta$};
+\node[b,right=26mm of n,text width=13mm,fill=blue!14] (y) {$\hat y$\\13 bands};
+\foreach \i in {c,s,p} \draw[->] (\i.east) -- (n.west);
+\draw[->] (n) -- (g); \draw[->] (n) -- (d); \draw[->] (g) -- (y); \draw[->] (d) -- (y);
+\draw[->] (c.north) -- ++(0,3mm) -| (y.north);
+\draw[->] (p.south) -- ++(0,-3mm) -| (y.south);
+\end{tikzpicture}
+\caption{The network predicts only a gate and a change. The cloudy image and the last clear image also go directly to the output, Eq.~(1).}
+\label{fig:method}
+\end{figure}
+
+\textbf{Training.} We start from our earlier single-date weights (v3), and new input channels start at zero. The loss is $0.5$ Charbonnier with cloud weight 3, $0.5$ MS-SSIM, $0.03$ perceptual, $0.10$ gradient, $0.25$ spectral angle and $0.4$ identity. We use AdamW with a one-cycle schedule (peak rate $10^{-4}$, $5\cdot10^{-4}$ for new layers), batches of 16 random $128\times128$ crops, 8-fold flips and rotations, and averaged weights. During training the optical input or the prior is sometimes removed, so that each stays optional. A run has up to 15 epochs of 40 steps, and validation error picks the epoch. The final model is trained on all 15 training locations for 8 epochs, the median of the cross-validation runs.
+
+\section{Data and Experimental Setup}
+\textbf{Corpus.} All images come from Google Earth Engine \cite{gee}: Sentinel-2 Level-2A, Sentinel-1 GRD and Sentinel-2 cloud probability. A scene is one location on one cloudy date, with a radar image, a prior and a clear target within 20 days. The corpus has 112 scenes and 580 patches from 22 locations in 2024 and 2025. Uzbekistan has 41 scenes and 198 patches from 8 locations (Fig.~\ref{fig:map}). Kazakhstan, Kyrgyzstan, Tajikistan and Turkmenistan add training data from similar landscapes.
+
+\textbf{Split.} Neighbouring patches overlap, so a random split would leak the answer. We split by location. Fifteen locations form three folds (5 test, 2 validation, 8 training each). Seven more locations are an \emph{external} test set that was in no training set of any version. Two of them, Namangan and Termez, are in Uzbekistan and give 28 patches. Their spring and autumn 2025 scenes are our main test.
+
+\textbf{Baselines.} (1) The cloudy input. (2) UnCRtainTS with public weights, not retrained on our data. (3) v4, our earlier single-date Attention U-Net, trained on the same 15 locations with its own longer recipe. (4) The copy of the last clear image. (5) Cloud-mask fill, which takes the copy only under cloud. Methods (1)--(3) do not see the prior, so their comparison with v5 measures the extra input together with the new training.
+
+\textbf{Metrics.} PSNR and SSIM measure pixel and structure similarity, the spectral angle (SAM) measures colour in degrees, and the NDVI error is the mean absolute error. All use the 12 real bands. Confidence intervals are 95\% bootstrap intervals over locations.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=.95\columnwidth]{../output_data/uz_map.png}
+\caption{Locations in Uzbekistan. Blue: cross-validation. Orange: external test.}
+\label{fig:map}
+\end{figure}
+
+\section{Results}
+\begin{table}[t]
+\centering
+\caption{External test in Uzbekistan: Namangan and Termez, 28 patches}
+\label{tab:uz}
+\setlength{\tabcolsep}{2.2pt}
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Method & PSNR, dB $\uparrow$ & SSIM $\uparrow$ & SAM, $^\circ$ $\downarrow$ & NDVI err. $\downarrow$\\
+\midrule
+\UzExternal
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Cross-validation in Uzbekistan: 6 locations, 80 patches}
+\label{tab:cv}
+\setlength{\tabcolsep}{2.2pt}
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Method & PSNR, dB $\uparrow$ & SSIM $\uparrow$ & SAM, $^\circ$ $\downarrow$ & NDVI err. $\downarrow$\\
+\midrule
+\UzCross
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Against single-date models.} Table~\ref{tab:uz} shows that v5 gains 6.2~dB over v4 and lowers the NDVI error from 0.082 to 0.047. UnCRtainTS scores below the cloudy input. It was trained on other data and is used here without adaptation.
+
+\textbf{Against the copy.} The copy almost equals v5 in PSNR (32.98 and 33.00~dB) and is slightly better in SAM. v5 has the higher PSNR on 16 of 28 patches and the lower NDVI error on 21 of 28. Table~\ref{tab:scene} shows that the NDVI gain comes mainly from Termez in spring, under full cloud. In cross-validation on six other Uzbek places (Table~\ref{tab:cv}) the two methods are level.
+
+\begin{table}[t]
+\centering
+\caption{External test in Uzbekistan by scene}
+\label{tab:scene}
+\setlength{\tabcolsep}{3pt}
+\footnotesize
+\begin{tabular}{lcccccccc}
+\toprule
+ & & & \multicolumn{3}{c}{PSNR, dB} & \multicolumn{3}{c}{NDVI error}\\
+Scene & $n$ & Cloud, \% & v4 & copy & v5 & v4 & copy & v5\\
+\midrule
+\ByScene
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{All external locations.} Table~\ref{tab:ext} adds the five external places outside Uzbekistan. The intervals of v5 and the copy overlap almost completely, so we do not claim a general advantage over the copy. The PSNR intervals of v5 and v4 do not overlap.
+
+\begin{table}[t]
+\centering
+\caption{All 7 external locations, 107 patches, mean and 95\% interval}
+\label{tab:ext}
+\setlength{\tabcolsep}{3pt}
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+Method & PSNR, dB $\uparrow$ & NDVI error $\downarrow$\\
+\midrule
+\AllExternal
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{What the parts contribute.} Table~\ref{tab:abl} uses all 15 cross-validation locations. The copy and v5 are level there too (31.5 and 31.3~dB). Removing the prior from the trained model costs about 7~dB. The single-date network under the same short budget is undertrained, because it starts from weak weights and cannot lean on a prior. We report it for completeness and base no conclusion on it.
+
+\begin{table}[t]
+\centering
+\caption{Ablations, cross-validation, 15 locations, 230 patches}
+\label{tab:abl}
+\setlength{\tabcolsep}{3pt}
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Variant & PSNR, dB & SSIM & SAM, $^\circ$ & NDVI err.\\
+\midrule
+\Ablations
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{cccccc}
+\footnotesize Cloudy input & \footnotesize Radar & \footnotesize Last clear image & \footnotesize Single-date v4 & \footnotesize Temporal v5 (ours) & \footnotesize Truth\\
+\photos{example_typical}\\
+\photos{failure_case}
+\end{tabular}
+\caption{Top: Namangan, 16 September 2025, 85\% cloud. v4 blurs the fields, v5 keeps their borders. In this patch v5 reaches 29.9~dB and the copy 30.2~dB. Bottom, failure case: a reservoir near Termez, 29 March 2025, 99\% cloud. v5 reaches 39.6~dB and the copy 40.5~dB.}
+\label{fig:examples}
+\end{figure*}
+
+\section{Web Application}
+A FastAPI service finds the Sentinel-2 passes for a point and a date range, measures the cloud share over the $2.56\times2.56$~km patch, matches the nearest radar image and the last clear image, and runs the model. A React application shows a map of Uzbekistan, the cloudy and reconstructed images with a slider, and an NDVI curve for the season. On a MacBook Air M4 a search took 2--4~s and a new analysis 6--11~s. Most of that time is spent waiting for Earth Engine. A repeated analysis took about 1~s from the cache.
+
+\section{Limitations}
+\begin{itemize}
+\item The main test has only two places and 28 patches. Differences of a few tenths of a decibel are not meaningful.
+\item Under full cloud only radar describes the current day. A change of colour can only be guessed (Fig.~\ref{fig:examples}, bottom).
+\item The truth image can be 20 days away from the cloudy date. Part of the measured error is real change on the ground.
+\item The v3 starting weights had already seen Uzbek scenes, so cross-validation there may be optimistic. The external places are not affected.
+\item The external set was scored for an interim and for the final model. The number of epochs came from cross-validation only.
+\item v4 and v5 differ in both input and training recipe.
+\end{itemize}
+
+\section{Conclusion}
+The last clear image strongly improves cloud removal at unseen places in Uzbekistan: 6.2~dB over our single-date model. Most of this gain is already in the image itself. The temporal model matches a plain copy in PSNR and lowers the NDVI error on the two test places, but not clearly in cross-validation. Next we plan full validation for all of Central Asia, several prior dates instead of one, and a confidence map.
+
+\section*{Reproducibility}
+The repository contains the corpus builder, training, evaluation and the application. \texttt{src\_fine\_tuning/run\_all.sh} trains every configuration and writes \texttt{results/metrics.json}, from which the tables in this paper are generated. The seed is 42.
+
+\section*{Individual Contributions}
+\textbf{Ruslan Axmedov (230183):} backend. FastAPI service architecture, caching and speed optimisation of the satellite data requests. \textbf{Saidakbar Ubaydullin (230557):} frontend. React web application: map and point selection, date selection, before/after comparison and the NDVI chart. \textbf{Both authors:} satellite data, model training and evaluation.
+
+\section*{Acknowledgement}
+The base web platform and the single-date Attention U-Net come from a joint project with V.~Ernazarov and Sh.~Kurbanov for another course. The temporal model, the corpus, the location split and the evaluation are new in P36. This work contains modified Copernicus Sentinel data 2024--2025. The map border is from Natural Earth. \input{acknowledgement.tex}
+
+\begin{thebibliography}{9}
+\bibitem{king} M. D. King, S. Platnick, W. P. Menzel, S. A. Ackerman, and P. A. Hubanks, ``Spatial and temporal distribution of clouds observed by MODIS onboard the Terra and Aqua satellites,'' \emph{IEEE Trans. Geosci. Remote Sens.}, vol. 51, no. 7, pp. 3826--3852, 2013.
+\bibitem{dsen2cr} A. Meraner, P. Ebel, X. X. Zhu, and M. Schmitt, ``Cloud removal in Sentinel-2 imagery using a deep residual neural network and SAR-optical data fusion,'' \emph{ISPRS J. Photogramm. Remote Sens.}, vol. 166, pp. 333--346, 2020.
+\bibitem{sen12mscr} P. Ebel, A. Meraner, M. Schmitt, and X. X. Zhu, ``Multisensor data fusion for cloud removal in global and all-season Sentinel-2 imagery,'' \emph{IEEE Trans. Geosci. Remote Sens.}, vol. 59, no. 7, pp. 5866--5878, 2021.
+\bibitem{sen12mscrts} P. Ebel, Y. Xu, M. Schmitt, and X. X. Zhu, ``SEN12MS-CR-TS: A remote-sensing data set for multimodal multitemporal cloud removal,'' \emph{IEEE Trans. Geosci. Remote Sens.}, vol. 60, 2022.
+\bibitem{uncrtaints} P. Ebel, V. S. F. Garnot, M. Schmitt, J. D. Wegner, and X. X. Zhu, ``UnCRtainTS: Uncertainty quantification for cloud removal in optical satellite time series,'' in \emph{Proc. CVPR Workshops}, 2023.
+\bibitem{attunet} O. Oktay \emph{et al.}, ``Attention U-Net: Learning where to look for the pancreas,'' arXiv:1804.03999, 2018.
+\bibitem{gee} N. Gorelick, M. Hancher, M. Dixon, S. Ilyushchenko, D. Thau, and R. Moore, ``Google Earth Engine: Planetary-scale geospatial analysis for everyone,'' \emph{Remote Sens. Environ.}, vol. 202, pp. 18--27, 2017.
+\end{thebibliography}
+\end{document}

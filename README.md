@@ -10,6 +10,8 @@ simply reusing that last clear image?
 **Input:** cloudy Sentinel-2 (13 bands), Sentinel-1 SAR (VV, VH), last clear Sentinel-2 image taken before it.
 **Output:** cloud-free Sentinel-2 patch, 13 bands, 256x256 px at 10 m.
 
+Paper, poster, slides and demo video: [`submission/`](submission/)
+
 Measured results: [RESULTS.md](RESULTS.md) · raw numbers: [`results/metrics.json`](results/metrics.json)
 
 ## Method in one line
@@ -72,7 +74,8 @@ Contains modified Copernicus Sentinel data 2024-2025.
 ## Weights
 
 `.pth` files are about 140 MB each and are not stored in git.
-<!-- WEIGHTS_LINK -->
+Download `cloud_removal_v5_temporal.pth` from the
+[v5.0 release](https://github.com/ubaydullin/cloud-removal-cau/releases/tag/v5.0) and put it into `backend/weights/`.
 
 ## Structure
 
@@ -81,6 +84,7 @@ backend/            FastAPI service: Earth Engine access, preprocessing, inferen
 frontend/           React + MapLibre application
 src_fine_tuning/    ca_data.py (corpus), ca_experiment.py (training), ca_eval.py (metrics), model.py, loss.py
 src_pretraining/    original pretraining code
+submission/         paper, A1 poster, slides, demo video        report/  scripts that build them
 results/            measured results        demo/   rasters for the offline demo
 ```
 
