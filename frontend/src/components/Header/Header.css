@@ -1,7 +1,7 @@
 .app-header {
   position: sticky;
   top: 0;
-  z-index: 1100; /* above Leaflet controls */
+  z-index: 1100; /* above the map controls */
   height: var(--header-height);
   min-height: var(--header-height);
   display: flex;

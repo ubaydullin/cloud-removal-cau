@@ -33,7 +33,7 @@ _gee_ready = False
 
 
 app = FastAPI(
-    title="Uzcosmos — Satellite Cloud Removal API",
+    title="AgroCloud — Satellite Cloud Removal API",
     description=(
         "AI-powered cloud removal using Sentinel-1 (SAR) and Sentinel-2 (Optical) data fusion.\n\n"
         "**Core Endpoints:**\n"
@@ -58,7 +58,7 @@ app.include_router(router)
 @app.get("/", tags=["Health"])
 def root():
     return {
-        "service": "Uzcosmos Cloud Removal API",
+        "service": "AgroCloud Cloud Removal API",
         "version": "1.0.0",
         "status":  "running",
         "docs":    "/docs"

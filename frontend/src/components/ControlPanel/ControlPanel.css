@@ -33,7 +33,7 @@
 .control-panel__coords,
 .control-panel__dates {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
 
@@ -169,4 +169,8 @@
   color: var(--text-secondary);
   border: 1px dashed var(--border-strong);
   box-shadow: none;
+}
+
+@media (max-width: 420px) {
+  .control-panel__dates { grid-template-columns: minmax(0, 1fr); }
 }

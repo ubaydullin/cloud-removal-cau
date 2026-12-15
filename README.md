@@ -78,7 +78,7 @@ Contains modified Copernicus Sentinel data 2024-2025.
 
 ```
 backend/            FastAPI service: Earth Engine access, preprocessing, inference
-frontend/           React + Leaflet application
+frontend/           React + MapLibre application
 src_fine_tuning/    ca_data.py (corpus), ca_experiment.py (training), ca_eval.py (metrics), model.py, loss.py
 src_pretraining/    original pretraining code
 results/            measured results        demo/   rasters for the offline demo

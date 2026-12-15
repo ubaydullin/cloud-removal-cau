@@ -11,7 +11,6 @@
   background: var(--bg);
 }
 
-.map-view__marker-shell { background: transparent; border: 0; }
 .map-view__marker { display:grid; width:34px; height:34px; place-items:center; border:1px solid rgba(93,227,174,.78); border-radius:50%; background:radial-gradient(circle, rgba(93,227,174,.17), rgba(8,15,13,.86) 62%); box-shadow:0 0 0 6px rgba(93,227,174,.11),0 8px 20px rgba(0,0,0,.38); }
 .map-view__marker i { width:6px; height:6px; border-radius:50%; background:var(--accent-cyan); box-shadow:0 0 10px var(--accent-cyan); }
 
@@ -48,24 +47,14 @@
   50% { opacity: 0.35; }
 }
 
-.leaflet-container {
-  font-family: var(--font-body);
-}
-
-/* Only the tiles are toned, as one GPU layer: filtering the whole map redraws it on every frame. */
-.leaflet-tile-pane {
-  filter: saturate(.72) brightness(.82) contrast(1.08);
-  will-change: transform;
-}
-
-.map-view__marker-shell { cursor: grab; }
-.map-view__marker-shell:active { cursor: grabbing; }
+.map-view__marker { cursor: grab; }
+.map-view__marker:active { cursor: grabbing; }
 
 .map-view__places {
   position: absolute;
   left: 440px;
   right: 24px;
-  bottom: 76px;
+  bottom: 92px;
   z-index: 900;
   display: flex;
   flex-wrap: wrap;
@@ -89,10 +78,10 @@
 
 .map-view__places button:hover { color: var(--text-primary); border-color: var(--accent-cyan); }
 
-.map-view .leaflet-bar { border: 1px solid var(--border-strong); }
-.map-view .leaflet-bar a { background: rgba(10, 15, 17, .92); color: var(--text-primary); border-color: var(--border-strong); }
-.map-view .leaflet-bar a:hover { background: #16211f; }
-.map-view .leaflet-control-scale-line { background: rgba(10, 15, 17, .8); color: var(--text-secondary); border-color: var(--text-tertiary); text-shadow: none; }
+.map-view .maplibregl-ctrl-group { background: rgba(10, 15, 17, .92); border: 1px solid var(--border-strong); }
+.map-view .maplibregl-ctrl-group button + button { border-top-color: var(--border-strong); }
+.map-view .maplibregl-ctrl-group .maplibregl-ctrl-icon { filter: invert(1); }
+.map-view .maplibregl-ctrl-scale { background: rgba(10, 15, 17, .8); color: var(--text-secondary); border-color: var(--text-tertiary); }
 
 @media (max-width: 1000px) {
   .map-view__places { left: 12px; right: 12px; bottom: 24px; flex-wrap: nowrap; overflow-x: auto; pointer-events: auto; }
