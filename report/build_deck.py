@@ -22,6 +22,7 @@ rgb = RGBColor.from_string
 
 metrics, photos, ui, uzmap, out = sys.argv[1:6]
 M = json.load(open(metrics))
+CV = M['uzbekistan']['cross_validation']
 EXT = M['uzbekistan']['external']       # every number in the deck is Uzbekistan only
 CAP = json.load(open(os.path.join(photos, 'captions.json')))
 prs = Presentation(TEMPLATE)
@@ -171,11 +172,15 @@ for i, m in enumerate(shown):
     for (h, x, w), v in zip(cols, vals):
         text(s, x, y + .11, w, .4, v, 16, BLUE if m == 'temporal' else INK, m == 'temporal')
 n = EXT['last_clear_copy']['all']
+card(s, .7, 5.15, 11.93, 1.0)
+c5, cc = CV['temporal']['all'], CV['last_clear_copy']['all']
+text(s, .95, 5.28, 11.4, .8, [('Cross-validation on six other places in Uzbekistan', dict(size=14, bold=True, color=INK)),
+     (f"{c5['n_patches']} patches. v5: {c5['psnr']:.1f} dB, NDVI error {c5['ndvi_mae']:.3f}. Copy: {cc['psnr']:.1f} dB, NDVI error {cc['ndvi_mae']:.3f}. Here the two are level.", dict(size=13))])
 text(s, .7, 6.45, 11.9, .4, f"n = {n['n_patches']} patches, {n['n_locations']} locations, spring and autumn. PSNR and SSIM: higher is better. SAM and NDVI error: lower is better.", 12, GREY)
 
 # 7 by scene
-s = slide('Results by place and season', 'Where the temporal model helps, and where it cannot',
-          'Spring Termez is a fully clouded reservoir: the hardest scene for us.')
+s = slide('Results by place and season', 'Far ahead of v4, level with the copy in PSNR',
+          'PSNR: level with the copy. The gain is in NDVI, mostly in Termez in spring, where the cloud cover is 100%.')
 cd = CategoryChartData()
 scenes = list(EXT['temporal']['by_scene'])
 for k in scenes:
@@ -209,7 +214,7 @@ place = lambda q: q['scene'].split('__')[0].split('_')[1].capitalize()
 text(s, .7, 6.66, 11.9, .3, f"Top: {place(c)}, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud. Bottom: {place(f)}, {f['dates']['cloudy']}, {f['cloud']:.0%} cloud. Location never used in training.", 12, GREY)
 
 # 9 failure
-s = slide('Failure case and limits', 'Under full cloud the model can be worse than a plain copy',
+s = slide('Failure case and limits', 'Some patches come out worse than a plain copy',
           'Say it before the teacher asks. Then say what we would do next.')
 c = CAP['failure_case']
 photo_row(s, 'failure_case', 1.75, 1.88)
@@ -234,9 +239,9 @@ text(s, 7.3, 1.75, 5.3, 5, sum([[(h, dict(size=16, bold=True, color=INK)), (b, d
 s = slide('Conclusion', '', 'Finish here and invite questions.', CLOSE)
 text(s, .7, .8, 9, .7, 'What we can and cannot claim', 30, INK)
 gain = EXT['temporal']['all']['psnr'] - EXT['v4']['all']['psnr']
-dcopy = EXT['temporal']['all']['psnr'] - EXT['last_clear_copy']['all']['psnr']
+nd5, ndc = EXT['temporal']['all']['ndvi_mae'], EXT['last_clear_copy']['all']['ndvi_mae']
 for x, big, h, b in ((.7, f'{gain:+.1f} dB', 'against our single-date model v4', 'Temporal memory is the largest improvement at unseen locations in Uzbekistan.'),
-                     (4.78, f'{dcopy:+.2f} dB', 'against copying the last clear image', 'A strong, simple baseline that cloud-removal work should always report.'),
+                     (4.78, f'{ndc:.3f} → {nd5:.3f}', 'NDVI error, copy against v5', 'Better on the two test places, level in cross-validation. PSNR equals the copy, so more places are needed.'),
                      (8.86, 'Next', 'all of Central Asia', 'Full validation in Kazakhstan, Kyrgyzstan, Tajikistan and Turkmenistan, then more dates and a confidence map.')):
     card(s, x, 2.0, 3.77, 2.6, 'FFFFFF')
     text(s, x + .35, 2.25, 3.1, 2.2, [(big, dict(size=32, color=BLUE)), (h, dict(size=15, bold=True, color=INK)), (b, dict(size=13))], gap=6)

@@ -33,6 +33,7 @@ BATCH, CROP = 16, 128       # training uses random crops; validation and test us
 CONFIGS = {
     'temporal':        dict(prior=True,  aug=8),
     'single':          dict(prior=False, aug=8),            # v4 recipe, honest split
+    'single_long':     dict(prior=False, aug=8, epochs=4 * EPOCHS),   # 'single' is still improving at the shared budget
     'temporal_concat': dict(prior=True,  aug=8, concat=True),  # plain 28-channel U-Net, no gate/change heads
     'temporal_aug4':   dict(prior=True,  aug=4),
     'temporal_aug1':   dict(prior=True,  aug=1),
@@ -128,12 +129,12 @@ def train(config, fold):
                              {'params': first, 'lr': 5e-4}], weight_decay=1e-4)
     # Averaged weights are what gets validated and saved: far less noisy on a small corpus.
     ema = copy.deepcopy(net).requires_grad_(False)
-    epochs = EPOCHS
+    epochs = planned = CONFIGS[config].get('epochs', EPOCHS)
     if fold == 'all':       # no validation left: use the median best epoch of the CV runs
         best = [json.load(open(f'{RUNS}/{config}_{k}.json'))['best_epoch'] for k in range(3)]
         epochs = int(np.median(best))
         print('epochs from CV:', best, '->', epochs)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, [1e-4, 5e-4], total_steps=EPOCHS * STEPS, pct_start=0.1)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, [1e-4, 5e-4], total_steps=planned * STEPS, pct_start=0.1)
     os.makedirs(RUNS, exist_ok=True)
     path = f'{RUNS}/{config}_{fold}'
     log, best, t0 = [], float('inf'), time.time()
