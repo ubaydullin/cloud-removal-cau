@@ -1,4 +1,4 @@
-"""Project photos from the external test scenes: python report/photos.py <v5 weights> <out dir>"""
+"""Project photos from the external test scenes in Uzbekistan: python report/photos.py <v5 weights> <out dir>"""
 import json
 import os
 import sys
@@ -27,7 +27,7 @@ def sar(vv, size=1024):
 
 def main(weights, out):
     os.makedirs(out, exist_ok=True)
-    d = ex.load_split(sorted(ca_data.EXTERNAL), base_only=True)
+    d = ex.load_split(sorted(x for x in ca_data.EXTERNAL if x.startswith('UZ')), base_only=True)
     v5 = ex.predict(ex.build('temporal', weights), 'temporal', d)
     v4 = ex.predict(ex.build('single', V4), 'single', d)
     m5, mc = (ev.rows(p, d, n, 'external') for p, n in ((v5, 'v5'), (d['prior'], 'copy')))

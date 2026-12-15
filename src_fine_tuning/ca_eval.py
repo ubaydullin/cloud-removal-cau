@@ -115,6 +115,18 @@ def tables(rs):
     return res
 
 
+def uz(rs):
+    """Tables for Uzbekistan only, plus the mean per scene."""
+    rs = [r for r in rs if r['scene'].startswith('UZ')]
+    res = tables(rs)
+    for m, t in res.items():
+        t['by_scene'] = {}
+        for s in dict.fromkeys(r['scene'] for r in rs):
+            g = [r for r in rs if r['method'] == m and r['scene'] == s]
+            t['by_scene'][s] = {'n': len(g), **{k: float(np.mean([r[k] for r in g])) for k in ('cloud', 'psnr', 'ssim', 'ndvi_mae')}}
+    return res
+
+
 def main():
     os.makedirs(ex.RESULTS, exist_ok=True)
     cv = []
@@ -124,10 +136,12 @@ def main():
     ext = evaluate(sorted(ca_data.EXTERNAL), 'external', {
         'v4': ('single', v4), 'single': ('single', f'{ex.RUNS}/single_all.pth'),
         'temporal': ('temporal', f'{ex.RUNS}/temporal_all.pth')})
-    json.dump({'cross_validation': tables(cv), 'external': tables(ext)},
+    json.dump({'cross_validation': tables(cv), 'external': tables(ext),
+               'uzbekistan': {'cross_validation': uz(cv), 'external': uz(ext)}},
               open(os.path.join(ex.RESULTS, 'metrics.json'), 'w'), indent=1)
     json.dump(cv + ext, open(os.path.join(ex.RESULTS, 'per_patch.json'), 'w'))
-    for title, t in (('CROSS-VALIDATION', tables(cv)), ('EXTERNAL', tables(ext))):
+    for title, t in (('UZBEKISTAN, CROSS-VALIDATION', uz(cv)), ('UZBEKISTAN, EXTERNAL', uz(ext)),
+                     ('CROSS-VALIDATION', tables(cv)), ('EXTERNAL', tables(ext))):
         print('\n' + title)
         for m, v in t.items():
             a = v['all']

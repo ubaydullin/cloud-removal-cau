@@ -1,4 +1,4 @@
-"""Deck in the CloudVision "sky" style. python report/build_deck.py <metrics.json> <photos dir> <ui.png> <out.pptx>
+"""Deck in the CloudVision "sky" style. python report/build_deck.py <metrics.json> <photos dir> <ui.png> <map.png> <out.pptx>
 Every result on the slides is read from metrics.json; nothing is typed by hand."""
 import json
 import os
@@ -20,9 +20,9 @@ NAMES = {'cloudy_input': 'Cloudy input', 'uncrtaints': 'UnCRtainTS (public model
          'single': 'Single-date, same budget', 'last_clear_copy': 'Copy of last clear image', 'temporal': 'Temporal model v5 (ours)'}
 rgb = RGBColor.from_string
 
-metrics, photos, ui, out = sys.argv[1:5]
+metrics, photos, ui, uzmap, out = sys.argv[1:6]
 M = json.load(open(metrics))
-EXT, CV = M['external'], M['cross_validation']
+EXT = M['uzbekistan']['external']       # every number in the deck is Uzbekistan only
 CAP = json.load(open(os.path.join(photos, 'captions.json')))
 prs = Presentation(TEMPLATE)
 ids = prs.slides._sldIdLst
@@ -92,7 +92,7 @@ def photo_row(s, name, y, size, cols=((1, 'cloudy_input', 'Cloudy input'), (2, '
 # 1 title
 s = slide('Central Asian University  ·  Computer Vision 4-COV-10-413', '', 'Ruslan opens: who we are, project P36.', SKY)
 text(s, .7, 1.7, 8.6, 1.9, 'Seeing the Ground\nUnder Clouds', 50, INK)
-text(s, .7, 3.55, 8.8, .5, 'Temporal cloud removal for Sentinel-2 over Central Asia', 22, BLUE)
+text(s, .7, 3.55, 8.8, .5, 'Temporal cloud removal for Sentinel-2 over Uzbekistan', 22, BLUE)
 text(s, .7, 4.1, 8.8, .4, 'Final project P36  ·  AgroCloud Temporal Lab  ·  Fall 2026', 15)
 for x, n, i in ((.7, 'Ruslan Axmedov', '230183'), (3.75, 'Saidakbar Ubaydullin', '230557')):
     card(s, x, 5.3, 2.8, 1.05, 'FFFFFF')
@@ -109,14 +109,14 @@ for x, big, head, body, f in (
     text(s, x + .35, 2.0, 3.1, 2.4, [(big, dict(size=34, color=BLUE)), (head, dict(size=15, bold=True, color=INK)), (body, dict(size=13))], gap=6)
 card(s, .7, 4.8, 11.93, 1.75, 'FFFFFF')
 text(s, 1.05, 5.0, 11.2, 1.4, [('RESEARCH QUESTION', dict(size=11, bold=True, color=BLUE)),
-     ('Does the last clear image improve cloud removal at unseen locations, compared with a single-date network and with simply reusing that image?', dict(size=20, color=INK))], gap=6)
+     ('Does the last clear image improve cloud removal at unseen locations in Uzbekistan, compared with a single-date network and with simply reusing that image?', dict(size=19, color=INK))], gap=6)
 
 # 3 related work
 s = slide('Related work', 'What we build on, and the gap we test',
           'DSen2-CR and Attention U-Net are single date. UnCRtainTS is our public external baseline.')
 rows = [('Work', 'Idea', 'Gap for our task'),
         ('DSen2-CR (Meraner et al., 2020)', 'One date, SAR + optical residual network', 'Under full cloud only radar is left'),
-        ('SEN12MS-CR (Ebel et al., 2020)', 'Global paired benchmark', 'Not specific to Central Asia'),
+        ('SEN12MS-CR (Ebel et al., 2020)', 'Global paired benchmark', 'Not specific to Uzbekistan'),
         ('UnCRtainTS (Ebel et al., 2023)', 'Attention over time, uncertainty', 'We use its public one-date weights as a baseline'),
         ('Attention U-Net (Oktay et al., 2018)', 'Gates on skip connections', 'Backbone of our v4 and v5')]
 for i, r in enumerate(rows):
@@ -143,21 +143,22 @@ text(s, .7, 5.35, 11.9, 1.4, [
     ('Loss: Charbonnier with cloud weight 3, MS-SSIM, gradient, spectral angle, perceptual, identity.', {})], 14, gap=6)
 
 # 5 data
-s = slide('Data and fair test', 'Whole locations are held out, never neighbouring patches',
-          'Why by location: overlapping patches are almost identical, a random split would leak the answer.')
-for i, (n, l) in enumerate((('112', 'scenes, spring and autumn 2024–2025'), ('580', 'patches of 256 × 256 px at 10 m'),
-                            ('22', 'locations in 5 countries'), ('0–100%', 'cloud cover, fully cloudy included'))):
-    card(s, .7 + i * 3.04, 1.75, 2.81, 1.5)
-    text(s, .95 + i * 3.04, 1.92, 2.4, 1.2, [(n, dict(size=32, color=BLUE)), (l, dict(size=12, color=GREY))])
-for x, h, b, f in ((.7, 'Cross-validation: 15 locations', 'Three folds: 5 test, 2 validation, 8 training locations. Validation picks the epoch. All seasons of one place stay together.', CARD),
-                   (6.82, 'External test: 7 new locations', f"{EXT['last_clear_copy']['all']['n_patches']} patches. Never used for training or model selection by any version, so v4 and v5 compare on equal terms.", HILITE)):
-    card(s, x, 3.6, 5.82, 1.75, f)
-    text(s, x + .35, 3.82, 5.1, 1.4, [(h, dict(size=17, bold=True, color=INK)), (b, dict(size=14))], gap=6)
-text(s, .7, 5.7, 11.9, 1, ['The last clear image is always older than the cloudy date and never the same overpass as the truth.',
-                           'Metrics use 12 real bands: band B10 is empty in L2A and would inflate every score.'], 14, gap=6)
+s = slide('Data and fair test', 'Eight places in Uzbekistan, two kept only for the test',
+          'Why by location: overlapping patches are almost identical, a random split would leak the answer. Training also uses neighbouring countries with similar fields.')
+s.shapes.add_picture(uzmap, Inches(.6), Inches(1.65), width=Inches(7.3))
+for i, (n, l) in enumerate((('41', 'scenes in Uzbekistan'), ('198', 'patches, 256 × 256 px'))):
+    card(s, 8.15 + i * 2.31, 1.75, 2.17, 1.25)
+    text(s, 8.35 + i * 2.31, 1.87, 1.85, 1.1, [(n, dict(size=30, color=BLUE)), (l, dict(size=12, color=GREY))])
+card(s, 8.15, 3.2, 4.48, 1.5, HILITE)
+text(s, 8.4, 3.35, 4.0, 1.3, [('Final test: Namangan and Termez', dict(size=15, bold=True, color=INK)),
+     (f"{EXT['last_clear_copy']['all']['n_patches']} patches. Never used for training or model selection by any version.", dict(size=13))])
+card(s, 8.15, 4.9, 4.48, 1.5)
+text(s, 8.4, 5.05, 4.0, 1.4, [('More training data from neighbours', dict(size=15, bold=True, color=INK)),
+     ('Training adds scenes from four neighbouring countries with similar fields: 112 scenes, 580 patches in total.', dict(size=13))])
+text(s, .7, 6.55, 11.9, .3, 'Spring and autumn 2024–2025. The last clear image is always older than the cloudy date. Metrics use the 12 real bands.', 12, GREY)
 
 # 6 results
-s = slide('Results', 'External test: seven locations no model has seen', 'Explain the copy row first: it is the baseline that matters.')
+s = slide('Results', 'Uzbekistan: Namangan and Termez, unseen by every model', 'Explain the copy row first: it is the baseline that matters.')
 cols = (('Method', .95, 4.6), ('PSNR, dB ↑', 5.7, 1.5), ('SSIM ↑', 7.4, 1.4), ('SAM, ° ↓', 9.0, 1.4), ('NDVI error ↓', 10.7, 1.7))
 for h, x, w in cols:
     text(s, x, 1.72, w, .3, h.upper(), 11, GREY, True)
@@ -170,16 +171,19 @@ for i, m in enumerate(shown):
     for (h, x, w), v in zip(cols, vals):
         text(s, x, y + .11, w, .4, v, 16, BLUE if m == 'temporal' else INK, m == 'temporal')
 n = EXT['last_clear_copy']['all']
-text(s, .7, 6.45, 11.9, .4, f"n = {n['n_patches']} patches, {n['n_locations']} locations. PSNR and SSIM: higher is better. SAM and NDVI error: lower is better.", 12, GREY)
+text(s, .7, 6.45, 11.9, .4, f"n = {n['n_patches']} patches, {n['n_locations']} locations, spring and autumn. PSNR and SSIM: higher is better. SAM and NDVI error: lower is better.", 12, GREY)
 
-# 7 by cloud
-s = slide('Results by cloud cover', 'Where the temporal model helps, and where it cannot',
-          'Read left to right: from almost clear to fully overcast.')
-bins = list(EXT['last_clear_copy']['by_cloud'])
+# 7 by scene
+s = slide('Results by place and season', 'Where the temporal model helps, and where it cannot',
+          'Spring Termez is a fully clouded reservoir: the hardest scene for us.')
 cd = CategoryChartData()
-cd.categories = [f"{b}%\nn = {EXT['last_clear_copy']['by_cloud'][b]['n_patches']}" for b in bins]
+scenes = list(EXT['temporal']['by_scene'])
+for k in scenes:
+    loc, season = k.split('__')
+    q = EXT['temporal']['by_scene'][k]
+    cd.add_category(f"{loc[3:].capitalize()}, {season}\n{q['cloud']:.0%} cloud, n = {q['n']}")
 for m in SERIES:
-    cd.add_series(NAMES[m], [round(EXT[m]['by_cloud'][b]['psnr'], 1) for b in bins])
+    cd.add_series(NAMES[m], [round(EXT[m]['by_scene'][k]['psnr'], 1) for k in scenes])
 ch = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(.6), Inches(1.6), Inches(12.1), Inches(4.75), cd).chart
 ch.has_legend, ch.legend.position, ch.legend.include_in_layout = True, XL_LEGEND_POSITION.TOP, False
 ch.font.size, ch.font.name, ch.font.color.rgb = Pt(13), 'Calibri', rgb(TEXT)
@@ -192,7 +196,7 @@ pl.data_labels.font.size, pl.data_labels.number_format, pl.data_labels.number_fo
 for se, c in zip(pl.series, SERIES.values()):
     se.format.fill.solid()
     se.format.fill.fore_color.rgb = rgb(c)
-text(s, .7, 6.45, 11.9, .4, 'PSNR in dB by mean cloud cover of the patch, external test. Higher is better.', 12, GREY)
+text(s, .7, 6.45, 11.9, .4, 'PSNR in dB, test locations in Uzbekistan. Higher is better.', 12, GREY)
 
 # 8 example
 s = slide('Example', 'v4 blurs under cloud, v5 keeps the field borders',
@@ -202,7 +206,7 @@ photo_row(s, 'example_typical', 1.75, 1.88)
 photo_row(s, 'example_full_cloud', 4.3, 1.88)
 f = CAP['example_full_cloud']
 place = lambda q: q['scene'].split('__')[0].split('_')[1].capitalize()
-text(s, .7, 6.66, 11.9, .3, f"Top: {place(c)}, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud. Bottom: {place(f)}, {f['dates']['cloudy']}, {f['cloud']:.0%} cloud. Both from the external test.", 12, GREY)
+text(s, .7, 6.66, 11.9, .3, f"Top: {place(c)}, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud. Bottom: {place(f)}, {f['dates']['cloudy']}, {f['cloud']:.0%} cloud. Location never used in training.", 12, GREY)
 
 # 9 failure
 s = slide('Failure case and limits', 'Under full cloud the model can be worse than a plain copy',
@@ -211,16 +215,16 @@ c = CAP['failure_case']
 photo_row(s, 'failure_case', 1.75, 1.88)
 text(s, .7, 4.12, 11.9, .3, f"{place(c)}, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud. PSNR: ours {c['psnr_v5']:.1f} dB, copy {c['psnr_copy']:.1f} dB. NDVI error: ours {c['ndvi_v5']:.3f}, copy {c['ndvi_copy']:.3f}.", 13, INK)
 for x, h, b in ((.7, 'No optical signal', 'Under 100% cloud only radar describes today. Colour change can only be guessed.'),
-                (4.78, 'Small corpus', '22 locations in 2024–2025. Differences of a few tenths of a dB are within the uncertainty.'),
+                (4.78, 'Small corpus', 'Two unseen test locations in Uzbekistan. Differences of a few tenths of a dB are within the uncertainty.'),
                 (8.86, 'Truth is not simultaneous', 'The clear truth image is up to 20 days away, so part of the error is real change.')):
     card(s, x, 4.7, 3.77, 1.75)
     text(s, x + .3, 4.9, 3.2, 1.4, [(h, dict(size=16, bold=True, color=INK)), (b, dict(size=13))])
 
 # 10 demo
 s = slide('Demo', 'Working web application on live satellite data', 'Live: Namangan 41.02, 71.55, March–May 2025. Backup: offline files from demo/.')
-s.shapes.add_picture(ui, Inches(.7), Inches(1.7), height=Inches(5.0))
-text(s, 6.5, 1.75, 6.1, 5, sum([[(h, dict(size=16, bold=True, color=INK)), (b, dict(size=14))] for h, b in (
-    ('1. Choose a point and dates', 'Earth Engine returns the available passes.'),
+s.shapes.add_picture(ui, Inches(.7), Inches(2.0), width=Inches(6.2))
+text(s, 7.3, 1.75, 5.3, 5, sum([[(h, dict(size=16, bold=True, color=INK)), (b, dict(size=14))] for h, b in (
+    ('1. Choose a point and dates', 'The map opens on Uzbekistan. Earth Engine returns the available passes.'),
     ('2. Pick a cloudy date', 'Radar and the last clear image are matched automatically.'),
     ('3. Compare', 'Slider: cloudy input against the model output, with the truth below.'),
     ('4. Season curve', 'NDVI for clear dates plus reconstructed values for cloudy dates.'),
@@ -231,9 +235,9 @@ s = slide('Conclusion', '', 'Finish here and invite questions.', CLOSE)
 text(s, .7, .8, 9, .7, 'What we can and cannot claim', 30, INK)
 gain = EXT['temporal']['all']['psnr'] - EXT['v4']['all']['psnr']
 dcopy = EXT['temporal']['all']['psnr'] - EXT['last_clear_copy']['all']['psnr']
-for x, big, h, b in ((.7, f'{gain:+.1f} dB', 'against our single-date model v4', 'Temporal memory is the largest improvement at unseen locations.'),
+for x, big, h, b in ((.7, f'{gain:+.1f} dB', 'against our single-date model v4', 'Temporal memory is the largest improvement at unseen locations in Uzbekistan.'),
                      (4.78, f'{dcopy:+.2f} dB', 'against copying the last clear image', 'A strong, simple baseline that cloud-removal work should always report.'),
-                     (8.86, 'Next', 'more dates, uncertainty', 'Several earlier images as input and a confidence map for each pixel.')):
+                     (8.86, 'Next', 'all of Central Asia', 'Full validation in Kazakhstan, Kyrgyzstan, Tajikistan and Turkmenistan, then more dates and a confidence map.')):
     card(s, x, 2.0, 3.77, 2.6, 'FFFFFF')
     text(s, x + .35, 2.25, 3.1, 2.2, [(big, dict(size=32, color=BLUE)), (h, dict(size=15, bold=True, color=INK)), (b, dict(size=13))], gap=6)
 text(s, .7, 5.1, 11.9, 1.2, ['Code: github.com/ubaydullin/cloud-removal-cau',

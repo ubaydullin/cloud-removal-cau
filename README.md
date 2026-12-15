@@ -1,4 +1,4 @@
-# AgroCloud: temporal cloud removal for Sentinel-2 over Central Asia
+# AgroCloud: temporal cloud removal for Sentinel-2 over Uzbekistan
 
 Computer Vision final project (4-COV-10-413, project P36), Central Asian University.
 Ruslan Axmedov (230183), Saidakbar Ubaydullin (230557).
@@ -38,7 +38,7 @@ Windows shortcut after installation: `START_ALL.bat`.
 - **With Earth Engine:** put a service-account key at `backend/credentials/service-account.json`, or run
   `earthengine authenticate` and set `GEE_PROJECT_ID` in `.env`.
 - **Offline:** choose *Advanced: analyze custom raster files* and load `demo/cloudy_15band.npy` and
-  `demo/last_clear_13band.npy` (Turkmenabat, Nov 2025: a location no model was trained on).
+  `demo/last_clear_13band.npy` (Namangan, Sep 2025: a location no model was trained on).
 - Check: `GET /api/status` must report `"model_mode": "neural"`. `demo_baseline` means the weights were not found.
 
 ## Reproduce the main results
