@@ -220,18 +220,24 @@ def _covering(collection: ee.ImageCollection, region: ee.Geometry) -> ee.ImageCo
 
 
 def _clear_scenes(region: ee.Geometry, start: datetime, end: datetime) -> list[dict]:
-    """Every S2 pass that covers the patch, with its cloud share over the patch itself (0-1).
+    """Every S2 pass that covers the patch, with its cloud share over the patch itself (0-1):
+    "cloud" counts thin cloud too, "thick_cloud" uses the threshold of the displayed mask.
 
     Scene-level cloud is not enough: a clear scene can be cloudy over our 2.5 km.
     One Earth Engine request answers for both the prior and the reference.
     """
     def measure(image):
         empty = image.select('B4').mask().Not()                      # outside the swath
-        cloudy = image.select('probability').gte(30).unmask(1).Or(empty).rename('probability')
+        probability = image.select('probability')
+        cloudy = ee.Image.cat([
+            probability.gte(limit).unmask(1).Or(empty).rename(name)
+            for name, limit in (('cloud', 30), ('thick_cloud', settings.cloud_probability_threshold))])
+        share = cloudy.reduceRegion(ee.Reducer.mean(), region, 40)
         return ee.Feature(None, {
             'id': image.get('system:index'),
             'time': image.get('system:time_start'),
-            'cloud': cloudy.reduceRegion(ee.Reducer.mean(), region, 40).get('probability'),
+            'cloud': share.get('cloud'),
+            'thick_cloud': share.get('thick_cloud'),
         })
 
     collection = _covering(
@@ -239,7 +245,7 @@ def _clear_scenes(region: ee.Geometry, start: datetime, end: datetime) -> list[d
     ).filterDate(start, end).linkCollection(
         ee.ImageCollection('COPERNICUS/S2_CLOUD_PROBABILITY').filterBounds(region), ['probability'])
     rows = [f['properties'] for f in ee.FeatureCollection(collection.map(measure)).getInfo()['features']]
-    return [{'id': 'COPERNICUS/S2_SR_HARMONIZED/' + r['id'], 'cloud': r['cloud'],
+    return [{'id': 'COPERNICUS/S2_SR_HARMONIZED/' + r['id'], 'cloud': r['cloud'], 'thick_cloud': r['thick_cloud'],
              'date': datetime.utcfromtimestamp(r['time'] / 1000)} for r in rows if r.get('cloud') is not None]
 
 
@@ -266,13 +272,12 @@ def _fetch_s2(scene: dict, region: ee.Geometry, target_crs: str) -> np.ndarray:
     return normalize_s2(insert_zero_b10(raw))
 
 
-def _one_per_day(features: list[dict]) -> list[dict]:
+def _one_per_day(scenes: list[dict]) -> list[dict]:
     """Neighbouring MGRS tiles list one overpass twice; keep the first image of each date."""
-    by_day: dict[str, dict] = {}
-    for item in features:
-        ms = item['properties'].get('system:time_start', 0)
-        by_day.setdefault(datetime.utcfromtimestamp(ms / 1000).strftime('%Y-%m-%d'), item)
-    return list(by_day.values())
+    by_day: dict = {}
+    for scene in scenes:
+        by_day.setdefault(scene['date'].date(), scene)
+    return [by_day[day] for day in sorted(by_day)]
 
 
 def _thumbnail_url(image_id: str, region: ee.Geometry) -> Optional[str]:
@@ -312,11 +317,9 @@ def _select_cloud_diversity(candidates: list[dict], limit: int) -> list[dict]:
 
 
 def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str) -> list[dict]:
-    """List candidate cloudy S2 acquisitions for the ROI.
+    """List candidate cloudy S2 acquisitions for the ROI, with the cloud share over the patch itself.
 
-    Fast path: cloud coverage is read from the scene metadata
-    (CLOUDY_PIXEL_PERCENTAGE) inside a single Earth Engine request instead of
-    one round-trip per candidate. Results are cached for 2 hours.
+    Every pass of the range is checked in one Earth Engine request. Cached for 2 hours.
     """
     cache_key = ("search", round(lon, 4), round(lat, 4), start_date, end_date)
     cached = _cache_get(cache_key)
@@ -325,27 +328,12 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
         return cached
 
     region = _get_region(lon, lat)
-
-    collection = (
-        _covering(ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(region), region)
-        .filterDate(start_date, end_date)
-        # Random sampling avoids returning only the cloudiest scenes.
-        .randomColumn('search_sample', 42)
-        .sort('search_sample')
-        .limit(settings.candidate_pool_size)
-    )
-
-    # Single getInfo: id, date and scene-level cloud metadata per candidate.
-    features = collection.getInfo()['features']
-    candidates = []
-    for item in _one_per_day(features):
-        props = item['properties']
-        date_ms = props.get('system:time_start', 0)
-        candidates.append({
-            'date': datetime.utcfromtimestamp(date_ms / 1000).strftime('%Y-%m-%d'),
-            'cloud_percent': round(float(props.get('CLOUDY_PIXEL_PERCENTAGE', 0)), 1),
-            'image_id': item['id'],
-        })
+    scenes = _clear_scenes(region, datetime.fromisoformat(start_date), datetime.fromisoformat(end_date))
+    candidates = [{
+        'date': s['date'].strftime('%Y-%m-%d'),
+        'cloud_percent': round(s['thick_cloud'] * 100, 1),
+        'image_id': s['id'],
+    } for s in _one_per_day(scenes)]
 
     candidates = _select_cloud_diversity(candidates, settings.max_candidates)
     with ThreadPoolExecutor(8) as pool:      # one request per shown card, all at once
@@ -354,7 +342,7 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
         candidate['thumbnail_url'] = url
     _cache_put(cache_key, candidates)
 
-    logger.info("Found %d candidates for lon=%s, lat=%s (metadata-based)", len(candidates), lon, lat)
+    logger.info("Found %d candidates for lon=%s, lat=%s", len(candidates), lon, lat)
     return candidates
 
 def compute_ndvi_series(
@@ -366,7 +354,7 @@ def compute_ndvi_series(
 ) -> list[dict]:
     """NDVI per S2 acquisition over the range.
 
-    Clear acquisitions (scene cloud <= 20%) are observed directly; cloudy ones
+    Passes that are clear over the patch (<= 10% cloud) are observed directly; cloudy ones
     are reconstructed with the model core (or demo baseline) and their NDVI is
     derived from the prediction. Results cached for 2 hours.
     """
@@ -381,30 +369,18 @@ def compute_ndvi_series(
     region = _get_region(lon, lat)
     target_crs = _utm_epsg_from_lon_lat(lon, lat)
 
-    collection = (
-        _covering(ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(region), region)
-          .filterDate(start_date, end_date)
-          .sort('system:time_start')
-    )
-    features = collection.getInfo()['features']
-    if not features:
+    start = datetime.fromisoformat(start_date)
+    scenes = _clear_scenes(region, start - timedelta(days=settings.prior_date_window + 1), datetime.fromisoformat(end_date))
+    items = [it for it in _one_per_day(scenes) if it['date'] >= start]
+    if not items:
         raise ValueError("No Sentinel-2 acquisitions in the requested range.")
 
-    # Classify by scene metadata first (no extra requests).
-    items = []
-    for item in _one_per_day(features):
-        props = item['properties']
-        items.append({
-            'id': item['id'],
-            'date': datetime.utcfromtimestamp(props.get('system:time_start', 0) / 1000),
-            'cloud': float(props.get('CLOUDY_PIXEL_PERCENTAGE', 100)),
-        })
-    cloudy = sorted([it for it in items if it['cloud'] > 20], key=lambda x: -x['cloud'])
+    cloudy = sorted([it for it in items if it['cloud'] > 0.1], key=lambda x: -x['cloud'])
     reconstruct_ids = {it['id'] for it in cloudy[:max_reconstruct]}
 
     def build_point(it: dict) -> dict:
         point = {'date': it['date'].strftime('%Y-%m-%d'),
-                 'cloud_percent': round(it['cloud'], 1),
+                 'cloud_percent': round(it['cloud'] * 100, 1),
                  'source': None, 'ndvi': None}
         try:
             image = ee.Image(it['id'])
@@ -421,7 +397,7 @@ def compute_ndvi_series(
                     expected_bands=S1_BANDS, request_name="NDVI S1",
                 )
                 combined, _diag = preprocess_model_input(s1_raw, s2_raw)
-                scene = _pick_prior(clear_scenes.result(), it['date'])
+                scene = _pick_prior(scenes, it['date'])
                 prior = _fetch_s2(scene, region, target_crs) if scene else None
                 cloud_prob = _cloud_probability_array(image, region, target_crs)
                 cloud_mask = (cloud_prob >= settings.cloud_probability_threshold).astype(np.float32)
@@ -431,7 +407,7 @@ def compute_ndvi_series(
                 point['ndvi'] = mean_ndvi(pred13)
                 point['source'] = 'reconstructed_' + mode
                 point['s1_date'] = s1_date.strftime('%Y-%m-%d')
-            elif it['cloud'] <= 20:
+            elif it['cloud'] <= 0.1:
                 s2_raw_12 = _ee_to_numpy(
                     _reproject_s2(image, target_crs), region,
                     expected_bands=S2_SOURCE_BANDS, request_name="NDVI observed S2",
@@ -450,9 +426,6 @@ def compute_ndvi_series(
         return point
 
     with ThreadPoolExecutor(8) as pool:
-        clear_scenes = pool.submit(_clear_scenes, region,
-                                   items[0]['date'] - timedelta(days=settings.prior_date_window + 1),
-                                   items[-1]['date'] + timedelta(days=1))
         points = list(pool.map(build_point, items))
 
     _cache_put(cache_key, points)

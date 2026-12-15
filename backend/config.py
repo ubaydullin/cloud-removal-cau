@@ -27,8 +27,7 @@ class Settings(BaseSettings):
     reference_date_window: int = 30
     prior_date_window: int = 60
     cloud_probability_threshold: int = 60
-    max_candidates: int = 5
-    candidate_pool_size: int = 15
+    max_candidates: int = 12
 
     log_level: str = "INFO"
 

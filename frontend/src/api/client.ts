@@ -34,7 +34,25 @@ function toApiError(err: unknown): ApiError {
   return new ApiError('An unexpected error occurred.');
 }
 
-export async function searchCloudyImages(params: SearchParams): Promise<SearchResponse> {
+// Identical requests share one promise, so work started early (a picked point, a selected card)
+// is simply picked up by the button click. Failures are forgotten and can be retried.
+const shared = new Map<string, Promise<unknown>>();
+
+function once<T>(name: string, params: SearchParams, request: () => Promise<T>): Promise<T> {
+  const key = name + JSON.stringify(params);
+  const known = shared.get(key);
+  if (known) return known as Promise<T>;
+  const promise = request();
+  shared.set(key, promise);
+  promise.catch(() => shared.delete(key));
+  if (shared.size > 12) shared.delete(shared.keys().next().value!); // results hold several MB of images
+  return promise;
+}
+
+export const searchCloudyImages = (params: SearchParams) => once('search', params, () => requestSearch(params));
+export const analyzeImage = (params: SearchParams) => once('analyze', params, () => requestAnalysis(params));
+
+async function requestSearch(params: SearchParams): Promise<SearchResponse> {
   try {
     const { data } = await client.post<SearchResponse>('/api/search', params);
     return data;
@@ -43,14 +61,11 @@ export async function searchCloudyImages(params: SearchParams): Promise<SearchRe
   }
 }
 
-export async function analyzeImage(params: SearchParams, signal?: AbortSignal): Promise<AnalyzeResponse> {
+async function requestAnalysis(params: SearchParams): Promise<AnalyzeResponse> {
   try {
-    const { data } = await client.post<AnalyzeResponse>('/api/analyze', params, { signal });
+    const { data } = await client.post<AnalyzeResponse>('/api/analyze', params);
     return data;
   } catch (err) {
-    if (axios.isAxiosError(err) && err.code === 'ERR_CANCELED') {
-      throw new ApiError('Cancelled', 499);
-    }
     throw toApiError(err);
   }
 }

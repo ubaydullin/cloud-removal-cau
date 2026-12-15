@@ -16,6 +16,10 @@ interface DashboardProps {
   onHome: () => void;
 }
 
+// The analysis is restricted to the selected acquisition date.
+const dayQuery = (point: LocationPoint, candidate: CandidateImage) =>
+  ({ ...point, start_date: candidate.date, end_date: addDays(candidate.date, 1) });
+
 export function Dashboard({ onHome }: DashboardProps) {
   const [inputMode, setInputMode] = useState<'location' | 'upload'>('location');
   const [point, setPoint] = useState<LocationPoint | null>(null);
@@ -58,6 +62,15 @@ export function Dashboard({ onHome }: DashboardProps) {
   // Each step starts at its top, not where the previous one was scrolled to.
   useEffect(() => { window.scrollTo(0, 0); }, [step]);
 
+  // Search while the user is still looking at the map.
+  useEffect(() => {
+    if (!point || !startDate || !endDate || startDate >= endDate) return;
+    const timer = setTimeout(() => {
+      searchCloudyImages({ ...point, start_date: startDate, end_date: endDate }).catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [point, startDate, endDate]);
+
   const goTo = (s: Step) => setStepOverride(s);
   const clearOverride = () => setStepOverride(null);
 
@@ -91,11 +104,11 @@ export function Dashboard({ onHome }: DashboardProps) {
     }
   };
 
-  // Selecting a date only highlights it; the analysis runs on an explicit action
-  // (heavy: ~30 s of GEE downloads + model inference per request).
+  // Selecting a date highlights it and quietly starts the analysis: the button then picks it up.
   const handleSelectCandidate = (candidate: CandidateImage) => {
     setSelectedCandidate(candidate);
     setAnalyzeError(null);
+    if (point) analyzeImage(dayQuery(point, candidate)).catch(() => {}); // shown if the user asks for it
   };
 
   const handleAnalyzeSelected = async () => {
@@ -108,12 +121,7 @@ export function Dashboard({ onHome }: DashboardProps) {
     setResult(null);
     clearOverride();
     try {
-      // Restrict the query to the selected acquisition date.
-      const res = await analyzeImage({
-        ...point,
-        start_date: selectedCandidate.date,
-        end_date: addDays(selectedCandidate.date, 1),
-      }, controller.signal);
+      const res = await analyzeImage(dayQuery(point, selectedCandidate));
       if (controller.signal.aborted) return;
       setResult(res);
     } catch (err) {

@@ -25,7 +25,6 @@
   align-items: center;
   gap: var(--space-2);
   background: rgba(10, 15, 17, 0.88);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
   border-radius: 9px;
   padding: 9px 14px;
@@ -51,5 +50,50 @@
 
 .leaflet-container {
   font-family: var(--font-body);
+}
+
+/* Only the tiles are toned, as one GPU layer: filtering the whole map redraws it on every frame. */
+.leaflet-tile-pane {
   filter: saturate(.72) brightness(.82) contrast(1.08);
+  will-change: transform;
+}
+
+.map-view__marker-shell { cursor: grab; }
+.map-view__marker-shell:active { cursor: grabbing; }
+
+.map-view__places {
+  position: absolute;
+  left: 440px;
+  right: 24px;
+  bottom: 76px;
+  z-index: 900;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.map-view__places button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: rgba(10, 15, 17, .9);
+  color: var(--text-secondary);
+  font: 500 var(--fs-sm) var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color .15s ease, border-color .15s ease;
+}
+
+.map-view__places button:hover { color: var(--text-primary); border-color: var(--accent-cyan); }
+
+.map-view .leaflet-bar { border: 1px solid var(--border-strong); }
+.map-view .leaflet-bar a { background: rgba(10, 15, 17, .92); color: var(--text-primary); border-color: var(--border-strong); }
+.map-view .leaflet-bar a:hover { background: #16211f; }
+.map-view .leaflet-control-scale-line { background: rgba(10, 15, 17, .8); color: var(--text-secondary); border-color: var(--text-tertiary); text-shadow: none; }
+
+@media (max-width: 1000px) {
+  .map-view__places { left: 12px; right: 12px; bottom: 24px; flex-wrap: nowrap; overflow-x: auto; pointer-events: auto; }
 }

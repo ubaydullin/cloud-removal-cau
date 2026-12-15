@@ -47,7 +47,7 @@ export function DateSelector({ candidates, selectedId, onSelect, onAnalyze, load
   return (
     <div className="date-selector">
       <p className="date-selector__count">
-        {candidates.length} Sentinel-2 image{candidates.length === 1 ? '' : 's'} found · sorted by scene cloud coverage
+        {candidates.length} Sentinel-2 image{candidates.length === 1 ? '' : 's'} found · sorted by cloud over your patch
       </p>
       <div className="date-selector__grid">
         {candidates.map((c) => {
@@ -68,7 +68,7 @@ export function DateSelector({ candidates, selectedId, onSelect, onAnalyze, load
               <div className="date-card__meta">
                 <span className="date-card__date">{c.date}</span>
                 <span className={`date-card__badge date-card__badge--${severity}`}>
-                  {c.cloud_percent.toFixed(1)}% cloud cover
+                  {c.cloud_percent.toFixed(1)}% cloud
                 </span>
               </div>
             </button>
