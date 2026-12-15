@@ -238,4 +238,10 @@ for x, big, h, b in ((.7, f'{gain:+.1f} dB', 'against our single-date model v4',
     text(s, x + .35, 2.25, 3.1, 2.2, [(big, dict(size=32, color=BLUE)), (h, dict(size=15, bold=True, color=INK)), (b, dict(size=13))], gap=6)
 text(s, .7, 5.1, 11.9, 1.2, ['Code: github.com/ubaydullin/cloud-removal-cau',
      'Base platform developed jointly with V. Ernazarov and Sh. Kurbanov. Data: Copernicus Sentinel-1/2 via Google Earth Engine.'], 13, gap=6)
+c = prs.core_properties
+c.title, c.subject = 'Seeing the Ground Under Clouds', 'P36 AgroCloud Temporal Lab'
+c.author = c.last_modified_by = 'Ruslan Axmedov, Saidakbar Ubaydullin'
+for rel in prs.slide_master.part.rels.values():
+    if rel.reltype.endswith('/theme'):
+        rel.target_part._blob = rel.target_part.blob.replace(b'CloudVision Sky', b'AgroCloud Sky')
 prs.save(out)
