@@ -55,6 +55,9 @@ export function Dashboard({ onHome }: DashboardProps) {
     return 'locate';
   }, [stepOverride, result, analyzeLoading, analyzeError, hasSearched]);
 
+  // Each step starts at its top, not where the previous one was scrolled to.
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
+
   const goTo = (s: Step) => setStepOverride(s);
   const clearOverride = () => setStepOverride(null);
 

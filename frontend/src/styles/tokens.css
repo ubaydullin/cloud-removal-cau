@@ -58,10 +58,12 @@
 }
 
 html,
-body,
-#root {
-  height: 100%;
+body {
   margin: 0;
+}
+
+#root {
+  min-height: 100vh;
 }
 
 body {
@@ -70,7 +72,6 @@ body {
   font-family: var(--font-body);
   font-size: var(--fs-base);
   -webkit-font-smoothing: antialiased;
-  overflow: hidden;
 }
 
 ::selection {

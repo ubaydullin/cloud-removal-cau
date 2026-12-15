@@ -28,6 +28,7 @@ def mask_s1_border_noise(arr: np.ndarray) -> np.ndarray:
     if arr.ndim != 3 or arr.shape[0] != len(S1_BANDS):
         raise ValueError(f"Expected a 2-band S1 array, got shape {arr.shape}.")
     valid = (arr[0] > -30) & (arr[1] > -35)
+    valid &= (arr[0] != 0) | (arr[1] != 0)      # Earth Engine returns 0 dB outside the swath
     masked = np.where(valid[np.newaxis, :, :], arr, np.nan)
     logger.info("S1 border-noise mask: masked_fraction=%s", float((~valid).mean()))
     return masked

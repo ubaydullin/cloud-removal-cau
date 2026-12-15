@@ -142,13 +142,6 @@ def _cloud_probability_array(
     return _ee_to_numpy(probability, region)[0]
 
 
-def _cloud_mask_percent(image: ee.Image, region: ee.Geometry) -> float:
-    """Calculate cloud coverage on the exact model ROI using a cloud mask."""
-    probability_arr = _cloud_probability_array(image, region)
-    cloud_mask = probability_arr >= settings.cloud_probability_threshold
-    return round(float(cloud_mask.mean() * 100), 1)
-
-
 def _find_s1_image(
     region: ee.Geometry,
     s2_date: datetime,
@@ -221,74 +214,56 @@ def _find_s1_image(
     )
 
 
-def _find_reference_s2(
-    region: ee.Geometry,
-    cloudy_date: datetime,
-    target_crs: str,
-    exclude_dates: tuple[datetime, ...] = (),
-) -> tuple[np.ndarray, datetime, float]:
-    """Find a low-cloud S2 image near the cloudy acquisition as a GT proxy."""
-    window = settings.reference_date_window
-    start = (cloudy_date - timedelta(days=window)).strftime('%Y-%m-%d')
-    # Earth Engine filterDate excludes the end date.
-    end = (cloudy_date + timedelta(days=window + 1)).strftime('%Y-%m-%d')
-    collection = (
-        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-          .filterBounds(region)
-          .filterDate(start, end)
-          .sort('CLOUDY_PIXEL_PERCENTAGE', True)
-    )
-    for used in exclude_dates:
-        # Never hand back a model input as "ground truth". Excluded by day, not id:
-        # neighbouring MGRS tiles repeat the same overpass under another id.
-        collection = collection.filter(_not_on_day(used))
-
-    if collection.size().getInfo() == 0:
-        raise ValueError(
-            f"No Sentinel-2 reference image found within +/-{window} days."
-        )
-
-    image = collection.first()
-    props = image.getInfo()['properties']
-    reference_date = datetime.utcfromtimestamp(props['system:time_start'] / 1000)
-    cloud_percent = _cloud_mask_percent(image, region)
-    reference_raw_12 = _ee_to_numpy(_reproject_s2(image, target_crs), region)
-    reference = normalize_s2(insert_zero_b10(reference_raw_12))
-    logger.info(
-        "Reference S2: %s (%s%% cloud)",
-        reference_date.strftime('%Y-%m-%d'),
-        cloud_percent,
-    )
-    return reference, reference_date, cloud_percent
+def _covering(collection: ee.ImageCollection, region: ee.Geometry) -> ee.ImageCollection:
+    """Only images that contain the whole patch: others come back partly black."""
+    return collection.filter(ee.Filter.contains('.geo', region))
 
 
-def _not_on_day(when: datetime) -> ee.Filter:
-    day = datetime(when.year, when.month, when.day)
-    return ee.Filter.date(day, day + timedelta(days=1)).Not()
+def _clear_scenes(region: ee.Geometry, start: datetime, end: datetime) -> list[dict]:
+    """Every S2 pass that covers the patch, with its cloud share over the patch itself (0-1).
+
+    Scene-level cloud is not enough: a clear scene can be cloudy over our 2.5 km.
+    One Earth Engine request answers for both the prior and the reference.
+    """
+    def measure(image):
+        empty = image.select('B4').mask().Not()                      # outside the swath
+        cloudy = image.select('probability').gte(30).unmask(1).Or(empty).rename('probability')
+        return ee.Feature(None, {
+            'id': image.get('system:index'),
+            'time': image.get('system:time_start'),
+            'cloud': cloudy.reduceRegion(ee.Reducer.mean(), region, 40).get('probability'),
+        })
+
+    collection = _covering(
+        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(region), region
+    ).filterDate(start, end).linkCollection(
+        ee.ImageCollection('COPERNICUS/S2_CLOUD_PROBABILITY').filterBounds(region), ['probability'])
+    rows = [f['properties'] for f in ee.FeatureCollection(collection.map(measure)).getInfo()['features']]
+    return [{'id': 'COPERNICUS/S2_SR_HARMONIZED/' + r['id'], 'cloud': r['cloud'],
+             'date': datetime.utcfromtimestamp(r['time'] / 1000)} for r in rows if r.get('cloud') is not None]
 
 
-def _find_prior_s2(
-    region: ee.Geometry,
-    cloudy_date: datetime,
-    target_crs: str,
-) -> tuple[Optional[np.ndarray], Optional[datetime]]:
-    """Last clear S2 image before the cloudy date: the temporal input of the v5 model."""
-    day = datetime(cloudy_date.year, cloudy_date.month, cloudy_date.day)
-    collection = (
-        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-          .filterBounds(region)
-          .filter(ee.Filter.contains('.geo', region))
-          .filterDate(day - timedelta(days=settings.prior_date_window), day)
-          .filter(ee.Filter.lte('CLOUDY_PIXEL_PERCENTAGE', 10))
-          .sort('system:time_start', False)
-    )
-    if collection.size().getInfo() == 0:
-        logger.warning("No clear S2 image in the %s days before the target", settings.prior_date_window)
-        return None, None
-    image = collection.first()
-    date = datetime.utcfromtimestamp(image.get('system:time_start').getInfo() / 1000)
-    raw = _ee_to_numpy(_reproject_s2(image, target_crs), region)
-    return normalize_s2(insert_zero_b10(raw)), date
+def _pick_prior(scenes: list[dict], cloudy_date: datetime) -> Optional[dict]:
+    """Last clear pass before the cloudy day: the temporal input of the v5 model.
+
+    Fields change, so a fresh pass with a little cloud beats an old spotless one: 5 days cost as much as 1 % cloud."""
+    oldest = cloudy_date.date() - timedelta(days=settings.prior_date_window)
+    before = [s for s in scenes if oldest <= s['date'].date() < cloudy_date.date() and s['cloud'] <= 0.3]
+    return min(before, key=lambda s: s['cloud'] + 0.002 * (cloudy_date - s['date']).days, default=None)
+
+
+def _pick_reference(scenes: list[dict], cloudy_date: datetime, prior: Optional[dict]) -> Optional[dict]:
+    """Clearest, then nearest pass around the cloudy day. Never a day the model has seen:
+    neighbouring MGRS tiles repeat the same overpass under another id."""
+    seen = {cloudy_date.date()} | ({prior['date'].date()} if prior else set())
+    near = [s for s in scenes if s['date'].date() not in seen
+            and abs((s['date'].date() - cloudy_date.date()).days) <= settings.reference_date_window]
+    return min(near, key=lambda s: (round(s['cloud'], 2), abs(s['date'] - cloudy_date)), default=None)
+
+
+def _fetch_s2(scene: dict, region: ee.Geometry, target_crs: str) -> np.ndarray:
+    raw = _ee_to_numpy(_reproject_s2(ee.Image(scene['id']), target_crs), region)
+    return normalize_s2(insert_zero_b10(raw))
 
 
 def _one_per_day(features: list[dict]) -> list[dict]:
@@ -352,8 +327,7 @@ def search_cloudy_images(lon: float, lat: float, start_date: str, end_date: str)
     region = _get_region(lon, lat)
 
     collection = (
-        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-        .filterBounds(region)
+        _covering(ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(region), region)
         .filterDate(start_date, end_date)
         # Random sampling avoids returning only the cloudiest scenes.
         .randomColumn('search_sample', 42)
@@ -408,8 +382,7 @@ def compute_ndvi_series(
     target_crs = _utm_epsg_from_lon_lat(lon, lat)
 
     collection = (
-        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-          .filterBounds(region)
+        _covering(ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(region), region)
           .filterDate(start_date, end_date)
           .sort('system:time_start')
     )
@@ -448,7 +421,8 @@ def compute_ndvi_series(
                     expected_bands=S1_BANDS, request_name="NDVI S1",
                 )
                 combined, _diag = preprocess_model_input(s1_raw, s2_raw)
-                prior, _prior_date = _find_prior_s2(region, it['date'], target_crs)
+                scene = _pick_prior(clear_scenes.result(), it['date'])
+                prior = _fetch_s2(scene, region, target_crs) if scene else None
                 cloud_prob = _cloud_probability_array(image, region, target_crs)
                 cloud_mask = (cloud_prob >= settings.cloud_probability_threshold).astype(np.float32)
                 pred13, mode = predict_reflectance(combined, prior, cloud_mask)
@@ -475,7 +449,10 @@ def compute_ndvi_series(
         logger.info("NDVI %s: %s (%s)", point['date'], point['ndvi'], point['source'])
         return point
 
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(8) as pool:
+        clear_scenes = pool.submit(_clear_scenes, region,
+                                   items[0]['date'] - timedelta(days=settings.prior_date_window + 1),
+                                   items[-1]['date'] + timedelta(days=1))
         points = list(pool.map(build_point, items))
 
     _cache_put(cache_key, points)
@@ -497,8 +474,7 @@ def load_best_pair(
     target_crs = _utm_epsg_from_lon_lat(lon, lat)
 
     s2_collection = (
-        ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-          .filterBounds(region)
+        _covering(ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(region), region)
           .filterDate(start_date, end_date)
           .sort('CLOUDY_PIXEL_PERCENTAGE', False)
     )
@@ -520,9 +496,17 @@ def load_best_pair(
                             request_name="S1 model-input request"), date, meta
 
     def fetch_prior_and_reference():
-        prior, prior_date = _find_prior_s2(region, s2_date, target_crs)
-        used = (s2_date,) if prior_date is None else (s2_date, prior_date)
-        return prior, prior_date, _find_reference_s2(region, s2_date, target_crs, exclude_dates=used)
+        scenes = _clear_scenes(region, s2_date - timedelta(days=settings.prior_date_window + 1),
+                               s2_date + timedelta(days=settings.reference_date_window + 1))
+        prior = _pick_prior(scenes, s2_date)
+        reference = _pick_reference(scenes, s2_date, prior)
+        if reference is None:
+            raise ValueError(f"No Sentinel-2 reference image found within +/-{settings.reference_date_window} days.")
+        with ThreadPoolExecutor(2) as images:
+            f_prior = images.submit(_fetch_s2, prior, region, target_crs) if prior else None
+            reference_arr = _fetch_s2(reference, region, target_crs)
+            return (f_prior.result() if f_prior else None, prior and prior['date'],
+                    (reference_arr, reference['date'], round(reference['cloud'] * 100, 1)))
 
     # Independent Earth Engine round-trips: run them side by side.
     with ThreadPoolExecutor(4) as pool:

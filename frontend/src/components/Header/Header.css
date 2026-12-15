@@ -1,4 +1,7 @@
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 1100; /* above Leaflet controls */
   height: var(--header-height);
   min-height: var(--header-height);
   display: flex;
@@ -240,3 +243,16 @@ button.app-header__step:disabled {
 .app-header__step.is-done:not(:last-child)::after { background: rgba(93, 227, 174, 0.4); }
 .app-header__step.is-active { color: var(--text-primary); }
 .app-header__step.is-reachable:not(.is-active):not(.is-done) { opacity: 1; }
+
+@media (max-width: 1280px) {
+  .app-header { gap: 16px; }
+  .app-header__steps { gap: 14px; }
+  .app-header__step:not(.is-active) .app-header__step-label { display: none; }
+}
+
+@media (max-width: 700px) {
+  .app-header__status { display: none; }
+  .app-header__home { margin-left: auto; }
+}
+
+button.app-header__step.is-active:disabled { opacity: 1; }

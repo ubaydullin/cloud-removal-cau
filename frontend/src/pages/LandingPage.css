@@ -1,4 +1,4 @@
-.landing { min-height:100%; overflow:auto; color:var(--text-primary); background:var(--bg); }
+.landing { min-height:100vh; color:var(--text-primary); background:var(--bg); }
 .landing__container, .landing__header { width:min(1160px, calc(100% - 48px)); margin:0 auto; }
 .landing__header { height:76px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--border); }
 .landing__brand { display:flex; align-items:center; gap:10px; color:var(--text-primary); font-size:15px; font-weight:650; letter-spacing:-.02em; text-decoration:none; }

@@ -72,7 +72,8 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
 
   const isUpload = result.ground_truth_img === null;
   const upload = isUpload ? result as UploadAnalyzeResponse : null;
-  const warnings = upload?.metadata.warnings ?? [];
+  const warnings = [...(upload?.metadata.warnings ?? [])];
+  if (!result.prior_img) warnings.push('No earlier clear image was available, so areas under thick cloud are a rough guess from radar only.');
 
   return (
     <div className="result-comparison">

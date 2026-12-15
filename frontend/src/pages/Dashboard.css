@@ -1,5 +1,5 @@
 .dashboard {
-  height: 100%;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -89,7 +89,7 @@
 /* ===== Wizard stages (01 -> 02 -> 03), full-screen per step ===== */
 
 .stage {
-  min-height: calc(100vh - 64px);
+  min-height: calc(100vh - var(--header-height));
   display: flex;
   flex-direction: column;
   animation: stage-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1);

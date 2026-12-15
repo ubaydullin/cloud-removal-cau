@@ -96,14 +96,14 @@ export function NdviPanel({ points, modelMode, loading, error, onBuild, canBuild
 
       {loading && (
         <div className="ndvi-panel__status">
-          Building NDVI series — reconstructing up to 4 cloudy dates, this takes 1–3 minutes…
+          Building NDVI series — reconstructing up to 4 cloudy dates, this takes about 30 seconds…
         </div>
       )}
       {error && <div className="ndvi-panel__status ndvi-panel__status--error">{error}</div>}
 
       {!loading && !error && points.length === 0 && (
         <button className="ndvi-panel__build" type="button" onClick={onBuild} disabled={!canBuild}>
-          Build season curve (~1–3 min)
+          Build season curve (~30 s)
         </button>
       )}
 
