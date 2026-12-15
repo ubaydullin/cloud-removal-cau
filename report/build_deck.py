@@ -1,4 +1,4 @@
-"""Deck in the CloudVision "sky" style. python report/build_deck.py <metrics.json> <photos dir> <ui.png> <map.png> <out.pptx>
+"""Deck in the CloudVision "sky" style. python report/build_deck.py <metrics.json> <photos dir> <ui.png> <map.png> <curve.png> <out.pptx>
 Every result on the slides is read from metrics.json; nothing is typed by hand."""
 import json
 import os
@@ -20,7 +20,7 @@ NAMES = {'cloudy_input': 'Cloudy input', 'uncrtaints': 'UnCRtainTS (public model
          'single': 'Single-date, same budget', 'last_clear_copy': 'Copy of last clear image', 'temporal': 'Temporal model v5 (ours)'}
 rgb = RGBColor.from_string
 
-metrics, photos, ui, uzmap, out = sys.argv[1:6]
+metrics, photos, ui, uzmap, curve, out = sys.argv[1:7]
 M = json.load(open(metrics))
 CV = M['uzbekistan']['cross_validation']
 EXT = M['uzbekistan']['external']       # every number in the deck is Uzbekistan only
@@ -92,8 +92,8 @@ def photo_row(s, name, y, size, cols=((1, 'cloudy_input', 'Cloudy input'), (2, '
 
 # 1 title
 s = slide('Central Asian University  ·  Computer Vision 4-COV-10-413', '', 'Ruslan opens: who we are, project P36.', SKY)
-text(s, .7, 1.7, 8.6, 1.9, 'Seeing the Ground\nUnder Clouds', 50, INK)
-text(s, .7, 3.55, 8.8, .5, 'Temporal cloud removal for Sentinel-2 over Uzbekistan', 22, BLUE)
+text(s, .7, 1.7, 8.6, 1.9, 'AgroCloud: Seeing\nFields Under Clouds', 48, INK)
+text(s, .7, 3.55, 8.8, .5, 'Temporal cloud removal for crop monitoring in Uzbekistan', 22, BLUE)
 text(s, .7, 4.1, 8.8, .4, 'Final project P36  ·  AgroCloud Temporal Lab  ·  Fall 2026', 15)
 for x, n, i in ((.7, 'Ruslan Axmedov', '230183'), (3.75, 'Saidakbar Ubaydullin', '230557')):
     card(s, x, 5.3, 2.8, 1.05, 'FFFFFF')
@@ -134,7 +134,7 @@ s = slide('Method', 'Start from the last clear image, predict only what changed'
 card(s, .7, 1.75, 11.93, 1.35, HILITE)
 text(s, .7, 2.07, 11.93, .7, 'output  =  prior  +  gate × (cloudy − prior)  +  change', 30, INK, align=PP_ALIGN.CENTER)
 for x, h, b in ((.7, 'prior', 'Last clear Sentinel-2 image, always taken before the cloudy date. 13 bands.'),
-                (4.78, 'gate', 'One number per pixel, 0 to 1. Where today’s sky is clear it takes today’s pixel.'),
+                (4.78, 'gate', 'One number per pixel, 0 to 1, that can let today’s pixel in. In training it stayed near 0.05.'),
                 (8.86, 'change', 'Predicted change of the surface, from radar and the visible parts. 13 bands.')):
     card(s, x, 3.4, 3.77, 1.6)
     text(s, x + .3, 3.58, 3.2, 1.3, [(h, dict(size=20, color=BLUE)), (b, dict(size=13))])
@@ -220,20 +220,21 @@ c = CAP['failure_case']
 photo_row(s, 'failure_case', 1.75, 1.88)
 text(s, .7, 4.12, 11.9, .3, f"{place(c)}, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud. PSNR: ours {c['psnr_v5']:.1f} dB, copy {c['psnr_copy']:.1f} dB. NDVI error: ours {c['ndvi_v5']:.3f}, copy {c['ndvi_copy']:.3f}.", 13, INK)
 for x, h, b in ((.7, 'No optical signal', 'Under 100% cloud only radar describes today. Colour change can only be guessed.'),
-                (4.78, 'Small corpus', 'Two unseen test locations in Uzbekistan. Differences of a few tenths of a dB are within the uncertainty.'),
-                (8.86, 'Truth is not simultaneous', 'The clear truth image is up to 20 days away, so part of the error is real change.')):
+                (4.78, 'The gate did not learn', 'It is about 0.05 on clear and cloudy pixels alike. v5 works as last clear image plus change.'),
+                (8.86, 'Small test', 'Two unseen places. The truth image is up to 20 days away, so part of the error is real change.')):
     card(s, x, 4.7, 3.77, 1.75)
     text(s, x + .3, 4.9, 3.2, 1.4, [(h, dict(size=16, bold=True, color=INK)), (b, dict(size=13))])
 
 # 10 demo
-s = slide('Demo', 'Working web application on live satellite data', 'Live: Namangan 41.02, 71.55, March–May 2025. Backup: offline files from demo/.')
-s.shapes.add_picture(ui, Inches(.7), Inches(2.0), width=Inches(6.2))
-text(s, 7.3, 1.75, 5.3, 5, sum([[(h, dict(size=16, bold=True, color=INK)), (b, dict(size=14))] for h, b in (
-    ('1. Choose a point and dates', 'The map opens on Uzbekistan. One click on a city, then one on a field.'),
-    ('2. Pick a cloudy date', 'Cloud share is measured over the field. Radar and the last clear image are matched automatically.'),
-    ('3. Compare', 'Slider: cloudy input against the model output, with the truth below.'),
-    ('4. Season curve', 'NDVI for clear dates plus reconstructed values for cloudy dates.'),
-    ('Works offline', 'Own .npy or GeoTIFF files, without Earth Engine.'))], []), gap=7)
+s = slide('Demo', 'AgroCloud: plant condition and flooding under clouds', 'Live: 40.51, 68.54, 20 April to 10 June 2020, date 9 May.')
+s.shapes.add_picture(ui, Inches(.7), Inches(1.7), width=Inches(6.7))
+s.shapes.add_picture(curve, Inches(.7), Inches(3.8), width=Inches(6.7))
+text(s, 7.8, 1.65, 4.85, 5, sum([[(h, dict(size=16, bold=True, color=INK)), (b, dict(size=14))] for h, b in (
+    ('1. Remove the cloud', 'Sardoba, Uzbekistan, 9 May 2020. A dam broke on 1 May. The satellite saw 100% cloud.'),
+    ('2. Plant condition', 'NDVI map: dense, moderate, weak or no green plants.'),
+    ('3. Flooding', 'Radar against its usual level from the same orbit. Red is new water.'),
+    ('4. Season curve', 'NDVI by date. Purple points are cloudy dates restored by the model.'),
+    ('How well does flooding work?', '98–99% of the water found by radar is confirmed by a clear image. Radar finds 35–77% of all water seen there (5 patches).'))], []), gap=7)
 
 # 11 close
 s = slide('Conclusion', '', 'Finish here and invite questions.', CLOSE)
@@ -248,7 +249,7 @@ for x, big, h, b in ((.7, f'{gain:+.1f} dB', 'against our single-date model v4',
 text(s, .7, 5.1, 11.9, 1.2, ['Code: github.com/ubaydullin/cloud-removal-cau',
      'Base platform developed jointly with V. Ernazarov and Sh. Kurbanov. Data: Copernicus Sentinel-1/2 via Google Earth Engine.'], 13, gap=6)
 c = prs.core_properties
-c.title, c.subject = 'Seeing the Ground Under Clouds', 'P36 AgroCloud Temporal Lab'
+c.title, c.subject = 'AgroCloud: Seeing Fields Under Clouds', 'P36 AgroCloud Temporal Lab'
 c.author = c.last_modified_by = 'Ruslan Axmedov, Saidakbar Ubaydullin'
 for rel in prs.slide_master.part.rels.values():
     if rel.reltype.endswith('/theme'):

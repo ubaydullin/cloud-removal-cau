@@ -13,6 +13,7 @@ import torch
 from PIL import Image, ImageFilter
 
 from config import settings
+from services.field_analysis import vegetation, water
 from models.unet import TemporalUNet, UNetAttention
 from image_processing.image_utils import to_sar_rgb, numpy_to_base64
 
@@ -403,6 +404,7 @@ def run_cloud_removal(
     reference: Optional[np.ndarray] = None,
     cloud_mask: Optional[np.ndarray] = None,
     prior: Optional[np.ndarray] = None,
+    radar: Optional[np.ndarray] = None,
 ) -> dict:
     # Tiles at scene edges can contain NaN from masked GEE pixels; the model
     # and the PNG renderer both choke on them.
@@ -418,13 +420,14 @@ def run_cloud_removal(
         logger.info("Using estimated cloud mask, fraction: %.3f", float(cloud.mean()))
 
     if MODEL_AVAILABLE:
-        out_rgb = _infer(combined_15ch, prior)[_RGB_IDX].astype(np.float32)
+        clear = _infer(combined_15ch, prior)
+        out_rgb = clear[_RGB_IDX].astype(np.float32)
         mode = "neural"
     else:
         out_rgb = _baseline_reconstruct(cloudy_s2, prior, cloud)
         mode = "demo_baseline"
 
-    # v5 decides per pixel itself (gate) and was evaluated on its raw output: show exactly that.
+    # v5 was evaluated on its raw output: show exactly that.
     # The steps below only repair the older single-date model, and leak cloud edges back in.
     raw_output = MODEL_AVAILABLE and prior is not None and _model_in_ch > settings.model_in_ch
 
@@ -448,7 +451,17 @@ def run_cloud_removal(
         'reference_b64': None,
         'prior_b64': None if prior is None else _to_b64(_render(np.nan_to_num(prior)[_RGB_IDX], sharpen=False)),
         'mode': mode,
+        'vegetation_b64': None, 'vegetation': None, 'water_b64': None, 'water': None,
     }
+    if MODEL_AVAILABLE:     # the fallback baseline restores colours only, not the bands NDVI needs
+        # The network stays close to the last clear image even under a clear sky, so the plant map takes
+        # today's pixels wherever they are safely away from cloud.
+        near_cloud = _prepare_cloud_mask(cloud, dilate_px=25)[None]
+        image, result['vegetation'] = vegetation(near_cloud * clear + (1 - near_cloud) * cloudy_s2, prior)
+        result['vegetation_b64'] = _to_b64(image)
+    image, result['water'] = water(radar, _render(out_rgb, sharpen=False))
+    if image is not None:
+        result['water_b64'] = _to_b64(image)
     if reference is not None:
         result['reference_b64'] = _to_b64(_render(reference[_RGB_IDX], sharpen=False))
     return result

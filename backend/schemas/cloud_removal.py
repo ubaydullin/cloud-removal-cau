@@ -39,6 +39,8 @@ class AnalyzeResponse(BaseModel):
     sar_img: str = Field(..., description="Base64 encoded Sentinel-1 VV/VH visualization")
     ground_truth_img: str = Field(..., description="Base64 encoded low-cloud S2 reference image")
     prior_img: Optional[str] = Field(default=None, description="Last clear S2 image used as temporal model input")
+    vegetation_img: Optional[str] = Field(default=None, description="Vegetation level map from NDVI of the restored image")
+    water_img: Optional[str] = Field(default=None, description="Usual and new open water from radar change")
     metadata: dict = Field(..., description="Additional information", json_schema_extra={"example": {"image_id": "COPERNICUS_20240615_001"}})
 
 
@@ -49,6 +51,7 @@ class AnalyzeUploadResponse(BaseModel):
     sar_img: str = Field(..., description="Base64 encoded SAR visualization")
     ground_truth_img: Optional[str] = Field(default=None, description="Not available for user uploads")
     prior_img: Optional[str] = Field(default=None, description="Last clear S2 image used as temporal model input")
+    vegetation_img: Optional[str] = Field(default=None, description="Vegetation level map from NDVI of the restored image")
     metadata: dict = Field(..., description="Upload mode and preprocessing diagnostics")
 
 

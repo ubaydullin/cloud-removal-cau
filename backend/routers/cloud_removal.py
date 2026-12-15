@@ -52,13 +52,13 @@ def ndvi_series(req: SearchRequest):
 @router.post("/analyze", response_model=AnalyzeResponse)
 def analyze(req: AnalyzeRequest):
     try:
-        combined, reference, metadata, cloud_mask, prior = load_best_pair(
+        combined, reference, metadata, cloud_mask, prior, radar = load_best_pair(
             lon        = req.lon,
             lat        = req.lat,
             start_date = req.start_date.isoformat(),
             end_date   = req.end_date.isoformat()
         )
-        result = run_cloud_removal(combined, reference, cloud_mask, prior)
+        result = run_cloud_removal(combined, reference, cloud_mask, prior, radar)
 
         return {
             "status":      "success",
@@ -67,7 +67,10 @@ def analyze(req: AnalyzeRequest):
             "sar_img":     numpy_to_base64(result['sar_rgb']),
             "ground_truth_img": result['reference_b64'],
             "prior_img":   result['prior_b64'],
-            "metadata":    {**metadata, "model_mode": result['mode']}
+            "vegetation_img": result['vegetation_b64'],
+            "water_img":   result['water_b64'],
+            "metadata":    {**metadata, "model_mode": result['mode'],
+                            "vegetation": result['vegetation'], "water": result['water']}
         }
 
     except Exception as e:
@@ -114,7 +117,8 @@ def analyze_upload(
             "sar_img":     numpy_to_base64(result["sar_rgb"]),
             "ground_truth_img": None,
             "prior_img":   result["prior_b64"],
-            "metadata": {**diagnostics, "model_mode": result["mode"]},
+            "vegetation_img": result["vegetation_b64"],
+            "metadata": {**diagnostics, "model_mode": result["mode"], "vegetation": result["vegetation"]},
         }
     except Exception as exc:
         logger.exception("/analyze-upload inference error")

@@ -1,5 +1,6 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import type { AnalysisResult, UploadAnalyzeResponse } from '../../types';
+import { FieldReport } from '../FieldReport/FieldReport';
 import './ResultComparison.css';
 
 interface ResultComparisonProps {
@@ -73,6 +74,7 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
   const isUpload = result.ground_truth_img === null;
   const upload = isUpload ? result as UploadAnalyzeResponse : null;
   const warnings = [...(upload?.metadata.warnings ?? [])];
+  if (!isUpload && result.metadata.cloud_percent < 20) warnings.push('There is little cloud on this date. The model output stays close to the last clear image, so trust the Sentinel-2 input where it is clear.');
   if (!result.prior_img) warnings.push('No earlier clear image was available, so areas under thick cloud are a rough guess from radar only.');
 
   return (
@@ -112,6 +114,8 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
         <span className="result-comparison__tag result-comparison__tag--left">Sentinel-2 input</span>
         <span className="result-comparison__tag result-comparison__tag--right">Model output</span>
       </div>
+
+      <FieldReport result={result} />
 
       <div className={`result-comparison__references`}>
         <figure>

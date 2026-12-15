@@ -1,4 +1,4 @@
-"""Editable A1 portrait poster. python report/build_poster.py <metrics.json> <photos dir> <map.png> <ui.png> <cloud.png> <out.pptx>
+"""Editable A1 portrait poster. python report/build_poster.py <metrics.json> <photos dir> <map.png> <restored.png> <flood.png> <cloud.png> <out.pptx>
 Results are read from metrics.json."""
 import json
 import os
@@ -12,7 +12,7 @@ from pptx.util import Mm, Pt
 
 INK, BLUE, GREY, TEXT, LINE = '24364B', '2F76B5', '5F7083', '3A4A5C', 'C9DDF0'
 rgb = RGBColor.from_string
-metrics, photos, uzmap, ui, cloud, out = sys.argv[1:7]
+metrics, photos, uzmap, restored, flood, cloud, out = sys.argv[1:8]
 M = json.load(open(metrics))['uzbekistan']
 EXT, CV = M['external'], M['cross_validation']
 CAP = json.load(open(os.path.join(photos, 'captions.json')))
@@ -74,8 +74,8 @@ for x, y, w in ((488, 14, 88), (440, 62, 46)):
     s.shapes.add_picture(cloud, Mm(x), Mm(y), Mm(w))
 
 L, R, W, HALF = 20, 302, 554, 272
-text(L, 18, 470, 70, [('Seeing the Ground Under Clouds', dict(size=88, bold=True, color=INK)),
-                      ('Temporal cloud removal for Sentinel-2 over Uzbekistan', dict(size=46, color=BLUE))], gap=4)
+text(L, 18, 470, 70, [('AgroCloud: Seeing Fields Under Clouds', dict(size=80, bold=True, color=INK)),
+                      ('Temporal cloud removal for crop monitoring in Uzbekistan', dict(size=46, color=BLUE))], gap=4)
 text(L, 79, 540, 24, [('Ruslan Axmedov (230183)     Saidakbar Ubaydullin (230557)', dict(size=32, bold=True, color=INK)),
                       ('Central Asian University  ·  Computer Vision 4-COV-10-413  ·  Project P36 AgroCloud Temporal Lab  ·  Fall 2026', dict(size=25, color=GREY))], gap=4)
 
@@ -84,7 +84,7 @@ section(L, y, HALF, 98, 'Research question')
 text(L + 10, y + 27, HALF - 20, 64, [
     ('Does the last clear image of the same place improve cloud removal at unseen locations in Uzbekistan, compared with a '
      'single-date network and with simply reusing that image?', dict(size=28, color=INK, bold=True)),
-    'Clouds hide fields exactly when farmers need the vegetation index (NDVI).'], 26)
+    'Why: farmers follow crops by the vegetation index (NDVI), and clouds leave gaps in it.'], 26)
 section(R, y, HALF, 98, 'Gap in prior work')
 text(R + 10, y + 27, HALF - 20, 64, [
     'Single-date SAR-optical networks (DSen2-CR, 2020) see only radar under full cloud, so colour is guessed.',
@@ -96,7 +96,7 @@ section(L, y, W, 112, 'Method: start from the last clear image, predict only wha
 text(L, y + 28, W, 22, 'output  =  prior  +  gate × (cloudy − prior)  +  change', 58, INK, True, PP_ALIGN.CENTER)
 for i, (h, b) in enumerate((('Input, 28 bands', 'Cloudy image (13), radar (2), last clear image (13).'),
                             ('prior', 'The last clear image, always older than the cloudy date.'),
-                            ('gate', '0 to 1 per pixel. Takes today’s pixel where the sky is clear.'),
+                            ('gate', 'Can let today’s pixel in. It stayed near 0.05 in training.'),
                             ('change', 'What changed on the ground, from radar and the visible parts.'))):
     x = L + 10 + i * 135.5
     box(x, y + 57, 128, 47)
@@ -136,22 +136,27 @@ c = CAP['example_typical']
 text(L + 380, y + 11, W - 390, 9, f"Namangan, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud", 22, GREY, align=PP_ALIGN.RIGHT)
 
 y = 670
-section(L, y, 340, 112, 'Failure case and limits')
-photo_row('failure_case', L + 10, y + 26, 320, ('Cloudy', 'Radar', 'Last clear', 'v4', 'v5 (ours)', 'Truth'))
+section(L, y, 262, 112, 'Failure case and limits')
+photo_row('failure_case', L + 10, y + 26, 242, ('Cloudy', 'Radar', 'Last clear', 'v4', 'v5 (ours)', 'Truth'))
 c = CAP['failure_case']
-text(L + 10, y + 88, 320, 24, [
+text(L + 10, y + 76, 242, 34, [
     f"Reservoir near Termez, {c['cloud']:.0%} cloud: v5 {c['psnr_v5']:.1f} dB, copy {c['psnr_copy']:.1f} dB. Under full cloud only radar shows today. "
-    'Only two test places, and the truth image is up to 20 days away.'], 23)
-section(368, y, 206, 112, 'Conclusion', 'E6F0FA')
-text(378, y + 26, 187, 86, [
-    ('The last clear image matters most.', dict(bold=True, color=INK, size=28)),
-    f"v5 matches its copy in PSNR and lowers NDVI error from {ec['ndvi_mae']:.3f} to {e5['ndvi_mae']:.3f} on two test places.",
-    ('Next: all of Central Asia, more clear dates, a confidence map.', dict(color=BLUE, bold=True))], 25, gap=6)
+    'The gate did not learn: v5 is the last clear image plus change. Only two test places.'], 22)
+section(290, y, 284, 112, 'AgroCloud: plants and flooding', 'E6F0FA')
+for x, pic, label in ((300, restored, 'Restored image'), (355, flood, 'New water in red')):
+    s.shapes.add_picture(pic, Mm(x), Mm(y + 26), width=Mm(51))
+    text(x, y + 78, 51, 9, label, 20, INK, True, PP_ALIGN.CENTER)
+text(412, y + 26, 154, 60, [
+    ('Sardoba dam flood, 9 May 2020, 100% cloud', dict(bold=True, color=INK)),
+    'Plants: NDVI fell from 0.25 on 24 April to −0.36 on 4 May, when the field was under water.',
+    'Water found by radar: 98–99% is confirmed by a clear image. Radar finds 35–77% of all water seen there (5 patches).'], 21, gap=4)
+text(300, y + 90, 266, 20, f"Conclusion: v5 is level with the copy in PSNR and lowers the NDVI error from {ec['ndvi_mae']:.3f} to {e5['ndvi_mae']:.3f} "
+     'on two test places. Next: all of Central Asia.', 23, BLUE, True)
 
 text(L, 790, W, 45, [
     ('Code: github.com/ubaydullin/cloud-removal-cau     Live demo: web application on Sentinel data from Google Earth Engine', dict(bold=True, color=INK, size=25)),
     'Contains modified Copernicus Sentinel data 2024–2025. Base platform developed jointly with V. Ernazarov and Sh. Kurbanov.',
     'Backbone: Attention U-Net (Oktay et al., 2018). Baseline: UnCRtainTS (Ebel et al., 2023). DSen2-CR: Meraner et al., 2020. Border: Natural Earth.'], 21, GREY, gap=4)
 p = prs.core_properties
-p.title, p.author = 'Seeing the Ground Under Clouds', 'Ruslan Axmedov, Saidakbar Ubaydullin'
+p.title, p.author = 'AgroCloud: Seeing Fields Under Clouds', 'Ruslan Axmedov, Saidakbar Ubaydullin'
 prs.save(out)

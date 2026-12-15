@@ -254,7 +254,7 @@ export function Dashboard({ onHome }: DashboardProps) {
             <div className="stage-result__head">
               <button className="stage-back" onClick={() => goTo(selectedCandidate ? 'select' : 'locate')}>← {selectedCandidate ? 'Step 02' : 'Back'}</button>
               <div>
-                <h2 className="stage-title">Before / after &amp; season curve</h2>
+                <h2 className="stage-title">Field report</h2>
                 <p className="stage-subtitle">
                   {selectedCandidate
                     ? `Target date ${selectedCandidate.date} · ${selectedCandidate.cloud_percent.toFixed(1)}% cloud · reconstructed with the ${status?.model_mode === 'neural' ? 'neural model' : 'demo baseline'}`

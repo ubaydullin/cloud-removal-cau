@@ -4,12 +4,12 @@
 \usepackage{graphicx,booktabs,amsmath,tikz,url}
 \usepackage[hidelinks]{hyperref}
 \usetikzlibrary{arrows.meta,positioning}
-\hypersetup{pdftitle={Seeing the Ground Under Clouds},pdfauthor={Ruslan Axmedov, Saidakbar Ubaydullin}}
+\hypersetup{pdftitle={AgroCloud: Seeing Fields Under Clouds},pdfauthor={Ruslan Axmedov, Saidakbar Ubaydullin}}
 \input{tables.tex}
 \newcommand{\pic}[2]{\includegraphics[width=.155\textwidth]{../output_data/photos_final/#1__#2.png}}
 \newcommand{\photos}[1]{\pic{#1}{1_cloudy_input} & \pic{#1}{2_radar_input} & \pic{#1}{3_last_clear_input} & \pic{#1}{4_old_model_v4} & \pic{#1}{5_our_model_v5} & \pic{#1}{6_truth}}
 \begin{document}
-\title{Seeing the Ground Under Clouds: Temporal Cloud Removal for Sentinel-2 over Uzbekistan}
+\title{AgroCloud: Seeing Fields Under Clouds\\ \Large Temporal cloud removal for crop monitoring in Uzbekistan}
 \author{\IEEEauthorblockN{Ruslan Axmedov (230183) \qquad Saidakbar Ubaydullin (230557)}
 \IEEEauthorblockA{Central Asian University, Tashkent\\
 Computer Vision 4-COV-10-413, project P36 AgroCloud Temporal Lab, Fall 2026\\
@@ -17,7 +17,7 @@ Code: \url{https://github.com/ubaydullin/cloud-removal-cau}}}
 \maketitle
 
 \begin{abstract}
-Clouds hide agricultural fields on many Sentinel-2 passes, often when a vegetation index is needed. We ask whether giving a radar-optical network the last clear image of the same place improves cloud removal at unseen locations in Uzbekistan, compared with a single-date network and with simply reusing that last clear image. Our temporal model predicts a gate and a surface change on top of the last clear image. On 28 patches from two Uzbek places that were in no training set, it reaches 33.00~dB PSNR and an NDVI error of 0.047. Our earlier single-date model reaches 26.78~dB and 0.082. The plain copy reaches 32.98~dB and 0.062. In cross-validation on six other Uzbek places the model and the copy are level. The last clear image therefore explains most of the gain, and the learned part helps NDVI only on the test places. We also present a web application that runs the model on live satellite data.
+Clouds hide agricultural fields on many Sentinel-2 passes, often when a vegetation index is needed. We ask whether giving a radar-optical network the last clear image of the same place improves cloud removal at unseen locations in Uzbekistan, compared with a single-date network and with simply reusing that last clear image. Our temporal model predicts a gate and a surface change on top of the last clear image. On 28 patches from two Uzbek places that were in no training set, it reaches 33.00~dB PSNR and an NDVI error of 0.047. Our earlier single-date model reaches 26.78~dB and 0.082. The plain copy reaches 32.98~dB and 0.062. In cross-validation on six other Uzbek places the model and the copy are level. The last clear image therefore explains most of the gain, and the learned part helps NDVI only on the test places. We also present AgroCloud, a web application that runs the model on live satellite data and maps plant condition, finds new water with radar and fills the NDVI season curve of a chosen field.
 \end{abstract}
 
 \section{Introduction}
@@ -25,7 +25,7 @@ About 67\% of the Earth's surface is covered by clouds on average \cite{king}. F
 
 A clear image of the same field usually exists from days or weeks before. Our research question is: \emph{does the last clear image improve cloud removal at unseen locations in Uzbekistan, compared with a single-date network and with simply reusing that image?} The second comparison matters, because over a short period a field changes little and a copy is hard to beat.
 
-Our contributions are (i) a temporal model that starts from the copy and learns only the difference, (ii) a corpus of 112 scenes from Uzbekistan and four neighbouring countries with a split by location, and (iii) an evaluation that includes the copy as a baseline and reports where the model does not improve on it.
+Our contributions are (i) a temporal model that starts from the copy and learns only the difference, (ii) a corpus of 112 scenes from Uzbekistan and four neighbouring countries with a split by location, and (iii) an evaluation that includes the copy as a baseline and reports where the model does not improve on it. The model runs inside the AgroCloud web application, which turns the restored images into an NDVI season curve for a chosen field.
 
 \section{Related Work}
 DSen2-CR \cite{dsen2cr} removes clouds from one date with a residual network that fuses radar and optical bands. SEN12MS-CR \cite{sen12mscr} provides a global paired benchmark for this task, and SEN12MS-CR-TS \cite{sen12mscrts} extends it to time series. UnCRtainTS \cite{uncrtaints} combines attention over time with predicted uncertainty. We use its public one-date weights as an external baseline. These benchmarks are global and are not specific to irrigated fields in Uzbekistan. Our backbone is the Attention U-Net \cite{attunet}, whose gates weight the skip connections.
@@ -37,7 +37,7 @@ DSen2-CR \cite{dsen2cr} removes clouds from one date with a residual network tha
 \begin{equation}
 \hat{y} = p + g\,(c-p) + \Delta .
 \end{equation}
-The gate can take today's pixel where the sky is clear. The change describes what is new on the ground. Both heads start near zero, so the untrained model is close to the copy baseline. If no prior exists, a direct output head is used. Fig.~\ref{fig:method} shows the data flow.
+The gate was designed to take today's pixel where the sky is clear; Section V shows that it did not learn this. The change describes what is new on the ground. Both heads start near zero, so the untrained model is close to the copy baseline. If no prior exists, a direct output head is used. Fig.~\ref{fig:method} shows the data flow.
 
 \begin{figure}[t]
 \centering
@@ -147,6 +147,8 @@ Method & PSNR, dB $\uparrow$ & NDVI error $\downarrow$\\
 
 \textbf{What the parts contribute.} Table~\ref{tab:abl} uses all 15 cross-validation locations. The copy and v5 are level there too (31.5 and 31.3~dB). Removing the prior from the trained model costs about 7~dB. The single-date network under the same short budget is undertrained, because it starts from weak weights and cannot lean on a prior. We report it for completeness and base no conclusion on it.
 
+\textbf{The gate did not learn.} The mean gate value is 0.04--0.07 on clear pixels and 0.04--0.05 on cloudy pixels, close to its starting value of 0.05. In practice v5 is the last clear image plus a predicted change. Pasting today's clear pixels over the output, with a 250~m margin around cloud, lowered the cross-validation PSNR from 31.3 to 30.6~dB, probably because thin cloud remains in those pixels.
+
 \begin{table}[t]
 \centering
 \caption{Ablations, cross-validation, 15 locations, 230 patches}
@@ -175,7 +177,11 @@ Variant & PSNR, dB & SSIM & SAM, $^\circ$ & NDVI err.\\
 \end{figure*}
 
 \section{Web Application}
-A FastAPI service finds the Sentinel-2 passes for a point and a date range, measures the cloud share over the $2.56\times2.56$~km patch, matches the nearest radar image and the last clear image, and runs the model. A React application shows a map of Uzbekistan, the cloudy and reconstructed images with a slider, and an NDVI curve for the season. On a MacBook Air M4 a search took 2--4~s and a new analysis 6--11~s. Most of that time is spent waiting for Earth Engine. A repeated analysis took about 1~s from the cache.
+A FastAPI service finds the Sentinel-2 passes for a point and a date range, measures the cloud share over the $2.56\times2.56$~km patch, matches the nearest radar image and the last clear image, and runs the model. A React application shows a map of Uzbekistan, the cloudy and reconstructed images with a slider, and an NDVI curve for the season. Clear passes are observed directly, up to four cloudy passes are restored by the model, and the series can be exported to CSV. The curve describes vegetation over the whole patch.
+
+\textbf{Plant condition.} The application maps NDVI in four levels (below 0.2, 0.2--0.4, 0.4--0.6, above 0.6) and reports the share of the patch whose NDVI fell by more than 0.1 since the last clear image. Where today's sky is clear it uses today's pixels, and the restored image elsewhere.
+
+\textbf{Flooding.} Radar sees water through clouds. We mark new water where the smoothed VV backscatter is below $-17$~dB and at least 3~dB below the median of the previous 60 days from the same orbit. We tested this fixed rule on the Sardoba dam failure of 1 May 2020. We compared the radar image of 5 May with water in a clear Sentinel-2 image of 4 May (MNDWI above 0) on the five most flooded of 36 patches. Of the radar water, 98--99\% was also water in the optical image. The radar found 35--77\% of the optical water, probably because it misses water under plants and water roughened by wind. On eight other places and two dates in 2025 the rule marked at most 0.7\% of a patch. New water can also be normal irrigation. The application does not yet identify crop types or field boundaries. On a MacBook Air M4 a search took 2--4~s and a new analysis 9--17~s. Most of that time is spent waiting for Earth Engine. A repeated analysis took about 1~s from the cache.
 
 \section{Limitations}
 \begin{itemize}
@@ -185,6 +191,7 @@ A FastAPI service finds the Sentinel-2 passes for a point and a date range, meas
 \item The v3 starting weights had already seen Uzbek scenes, so cross-validation there may be optimistic. The external places are not affected.
 \item The external set was scored for an interim and for the final model. The number of epochs came from cross-validation only.
 \item v4 and v5 differ in both input and training recipe.
+\item The flood rule was checked on one event. The plant levels were not checked against field data.
 \end{itemize}
 
 \section{Conclusion}

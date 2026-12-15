@@ -1,4 +1,8 @@
-# AgroCloud: temporal cloud removal for Sentinel-2 over Uzbekistan
+# AgroCloud: Seeing Fields Under Clouds
+
+Temporal cloud removal for crop monitoring in Uzbekistan. The web application removes clouds from a satellite image of a chosen field
+then reports plant condition (NDVI levels), new water from radar (possible flooding) and the NDVI curve of the season.
+The rules are in [`backend/services/field_analysis.py`](backend/services/field_analysis.py).
 
 Computer Vision final project (4-COV-10-413, project P36), Central Asian University.
 Ruslan Axmedov (230183), Saidakbar Ubaydullin (230557).
@@ -17,7 +21,7 @@ Measured results: [RESULTS.md](RESULTS.md) · raw numbers: [`results/metrics.jso
 ## Method in one line
 
 `output = prior + gate * (cloudy - prior) + change`. An Attention U-Net predicts the per-pixel
-`gate` (take today's pixel where the sky is clear) and `change` (what changed since the last clear image).
+`gate` (meant to take today's pixel where the sky is clear; in training it stayed near 0.05, see the paper) and `change` (what changed since the last clear image).
 Code: `TemporalUNet` in [`src_fine_tuning/model.py`](src_fine_tuning/model.py).
 
 ## Run the demo

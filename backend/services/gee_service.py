@@ -95,7 +95,11 @@ def _ee_to_numpy(
         'format': 'NPY',
         'dimensions': f'{settings.patch_size}x{settings.patch_size}'
     })
-    response = requests.get(url, timeout=120)
+    for attempt in range(3):        # Earth Engine answers 429/503 now and then under load
+        response = requests.get(url, timeout=120)
+        if response.status_code not in (429, 500, 502, 503, 504) or attempt == 2:
+            break
+        time.sleep(1 + 2 * attempt)
     response.raise_for_status()
 
     arr = np.load(io.BytesIO(response.content), allow_pickle=True)
@@ -190,6 +194,7 @@ def _find_s1_image(
                 's1_orbit_pass': s1_props.get('orbitProperties_pass', 'unknown'),
                 's1_platform': s1_props.get('platform_number', 'unknown'),
                 's1_full_roi_coverage': has_full_coverage,
+                's1_orbit': s1_props.get('relativeOrbitNumber_start'),
             }
 
             if window != settings.s1_date_window:
@@ -212,6 +217,23 @@ def _find_s1_image(
         f"No Sentinel-1 image found near {s2_date.strftime('%Y-%m-%d')} "
         f"within +/-{max_window} days for this location. Try a different date range or location."
     )
+
+
+def _radar_change(region: ee.Geometry, date: datetime, meta: dict, target_crs: str) -> Optional[np.ndarray]:
+    """Smoothed VV in dB, (on `date`, median of the 60 days before), same orbit so the viewing angle matches."""
+    day = ee.Date(date.strftime('%Y-%m-%d'))
+    track = (_covering(ee.ImageCollection('COPERNICUS/S1_GRD').filterBounds(region), region)
+             .filter(ee.Filter.eq('instrumentMode', 'IW'))
+             .filter(ee.Filter.eq('relativeOrbitNumber_start', meta['s1_orbit']))
+             .filter(ee.Filter.eq('orbitProperties_pass', meta['s1_orbit_pass']))
+             .filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'))
+             .select('VV'))
+    now, before = track.filterDate(day, day.advance(1, 'day')), track.filterDate(day.advance(-60, 'day'), day)
+    if min(ee.List([now.size(), before.size()]).getInfo()) == 0:
+        return None
+    pair = ee.Image.cat([now.first().rename('now'), before.median().rename('before')]).focalMedian(30, 'circle', 'meters')
+    return _ee_to_numpy(pair.reproject(crs=target_crs, scale=10), region, expected_bands=['now', 'before'],
+                        request_name="S1 water change")
 
 
 def _covering(collection: ee.ImageCollection, region: ee.Geometry) -> ee.ImageCollection:
@@ -437,7 +459,7 @@ def load_best_pair(
     lat: float,
     start_date: str,
     end_date: str,
-) -> tuple[np.ndarray, np.ndarray, dict, np.ndarray, Optional[np.ndarray]]:
+) -> tuple[np.ndarray, np.ndarray, dict, np.ndarray, Optional[np.ndarray], Optional[np.ndarray]]:
     cache_key = ("pair", round(lon, 4), round(lat, 4), start_date, end_date)
     cached = _cache_get(cache_key)
     if cached is not None:
@@ -465,8 +487,15 @@ def load_best_pair(
 
     def fetch_s1():
         image, date, meta = _find_s1_image(region, s2_date, target_crs)
-        return _ee_to_numpy(image, region, expected_bands=S1_BANDS,
-                            request_name="S1 model-input request"), date, meta
+        with ThreadPoolExecutor(1) as side:
+            change = side.submit(_radar_change, region, date, meta, target_crs)
+            array = _ee_to_numpy(image, region, expected_bands=S1_BANDS, request_name="S1 model-input request")
+            try:
+                radar = change.result()
+            except Exception as exc:        # the water map is an extra: never lose the analysis over it
+                logger.warning("Radar change unavailable: %s", exc)
+                radar = None
+            return array, date, meta, radar
 
     def fetch_prior_and_reference():
         scenes = _clear_scenes(region, s2_date - timedelta(days=settings.prior_date_window + 1),
@@ -489,7 +518,7 @@ def load_best_pair(
         f_s1 = pool.submit(fetch_s1)
         f_refs = pool.submit(fetch_prior_and_reference)
         cloud_prob, s2_raw_12 = f_prob.result(), f_s2.result()
-        s1_raw, s1_date, s1_metadata = f_s1.result()
+        s1_raw, s1_date, s1_metadata, radar = f_s1.result()
         prior, prior_date, (reference_arr, reference_date, reference_cloud) = f_refs.result()
 
     cloud_mask = (cloud_prob >= settings.cloud_probability_threshold).astype(np.float32)
@@ -512,6 +541,6 @@ def load_best_pair(
         'location':      {'lon': lon, 'lat': lat}
     }
 
-    result = combined, reference_arr, metadata, cloud_mask, prior
+    result = combined, reference_arr, metadata, cloud_mask, prior, radar
     _cache_put(cache_key, result)
     return result

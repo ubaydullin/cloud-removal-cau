@@ -20,7 +20,23 @@ export interface SearchResponse {
   candidates: CandidateImage[];
 }
 
+export interface VegetationReport {
+  mean_ndvi: number;
+  dense: number;
+  moderate: number;
+  sparse: number;
+  bare: number;
+  declined: number | null;
+}
+
+export interface WaterReport {
+  new: number;
+  usual: number;
+}
+
 export interface AnalyzeMetadata {
+  vegetation: VegetationReport | null;
+  water: WaterReport | null;
   s2_date: string;
   prior_date: string | null;
   s1_date: string;
@@ -43,10 +59,14 @@ export interface AnalyzeResponse {
   sar_img: string;
   ground_truth_img: string;
   prior_img: string | null;
+  vegetation_img: string | null;
+  water_img: string | null;
   metadata: AnalyzeMetadata;
 }
 
 export interface UploadDiagnostics {
+  vegetation: VegetationReport | null;
+  water?: null;
   input_mode: 'combined' | 'separate';
   b10_zero_inserted: boolean;
   warnings: string[];
@@ -61,6 +81,8 @@ export interface UploadAnalyzeResponse {
   sar_img: string;
   ground_truth_img: null;
   prior_img: string | null;
+  vegetation_img: string | null;
+  water_img?: null;
   metadata: UploadDiagnostics;
 }
 
