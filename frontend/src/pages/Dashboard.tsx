@@ -16,6 +16,9 @@ interface DashboardProps {
   onHome: () => void;
 }
 
+// The Sardoba dam failed on 1 May 2020; on 9 May the satellite saw only cloud.
+const FLOOD_EXAMPLE = { point: { lon: 68.54, lat: 40.51 }, start: '2020-04-20', end: '2020-06-10', date: '2020-05-09' };
+
 // The analysis is restricted to the selected acquisition date.
 const dayQuery = (point: LocationPoint, candidate: CandidateImage) =>
   ({ ...point, start_date: candidate.date, end_date: addDays(candidate.date, 1) });
@@ -80,8 +83,7 @@ export function Dashboard({ onHome }: DashboardProps) {
     setAnalyzeLoading(false);
   };
 
-  const handleSearch = async () => {
-    if (!point) return;
+  const search = async (point: LocationPoint, startDate: string, endDate: string) => {
     cancelAnalysis();
     ndviRequestRef.current += 1;
     setNdviPoints([]);
@@ -97,11 +99,24 @@ export function Dashboard({ onHome }: DashboardProps) {
       const res = await searchCloudyImages({ ...point, start_date: startDate, end_date: endDate });
       setCandidates(res.candidates);
       setHasSearched(true);
+      return res.candidates;
     } catch (err) {
       setSearchError(err instanceof ApiError ? err.message : 'Search failed');
     } finally {
       setSearchLoading(false);
     }
+  };
+
+  const handleFloodExample = async () => {
+    const { point, start, end, date } = FLOOD_EXAMPLE;
+    setPoint(point);
+    setStartDate(start);
+    setEndDate(end);
+    const scene = (await search(point, start, end))?.find((c) => c.date === date);
+    if (!scene) return;
+    setPoint(point); // the map stays clickable during the search
+    setSelectedCandidate(scene);
+    await analyze(point, scene);
   };
 
   // Selecting a date highlights it and quietly starts the analysis: the button then picks it up.
@@ -111,8 +126,7 @@ export function Dashboard({ onHome }: DashboardProps) {
     if (point) analyzeImage(dayQuery(point, candidate)).catch(() => {}); // shown if the user asks for it
   };
 
-  const handleAnalyzeSelected = async () => {
-    if (!point || !selectedCandidate) return;
+  const analyze = async (point: LocationPoint, candidate: CandidateImage) => {
     analyzeAbortRef.current?.abort();
     const controller = new AbortController();
     analyzeAbortRef.current = controller;
@@ -121,7 +135,7 @@ export function Dashboard({ onHome }: DashboardProps) {
     setResult(null);
     clearOverride();
     try {
-      const res = await analyzeImage(dayQuery(point, selectedCandidate));
+      const res = await analyzeImage(dayQuery(point, candidate));
       if (controller.signal.aborted) return;
       setResult(res);
     } catch (err) {
@@ -185,10 +199,14 @@ export function Dashboard({ onHome }: DashboardProps) {
               <div className="dashboard__panel">
                 {inputMode === 'location' ? (
                   <>
+                    <button className="flood-example" type="button" onClick={handleFloodExample} disabled={searchLoading}>
+                      <strong>Show a flood example →</strong>
+                      <span>Sardoba dam, 9 May 2020, 100% cloud</span>
+                    </button>
                     <ControlPanel
                       point={point} startDate={startDate} endDate={endDate}
                       onStartDateChange={setStartDate} onEndDateChange={setEndDate}
-                      onPointChange={setPoint} onSearch={handleSearch} loading={searchLoading}
+                      onPointChange={setPoint} onSearch={() => point && search(point, startDate, endDate)} loading={searchLoading}
                     />
                     {searchError && <p className="dashboard__inline-error">{searchError}</p>}
                     <button
@@ -239,7 +257,7 @@ export function Dashboard({ onHome }: DashboardProps) {
                 candidates={candidates}
                 selectedId={selectedCandidate?.image_id ?? null}
                 onSelect={handleSelectCandidate}
-                onAnalyze={handleAnalyzeSelected}
+                onAnalyze={(candidate) => point && analyze(point, candidate)}
                 loading={searchLoading}
                 hasSearched={hasSearched}
                 analyzing={analyzeLoading}

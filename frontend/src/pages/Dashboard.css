@@ -311,3 +311,9 @@
 @media (max-width: 1000px) {
   .stage-locate__hint { display: none; } /* the map itself shows the same hint */
 }
+
+.flood-example { display: block; width: calc(100% - 40px); margin: 20px 20px 0; padding: 12px 14px; border: 1px solid rgba(255, 84, 54, .5); border-radius: var(--radius-md); background: rgba(255, 84, 54, .12); color: var(--text-primary); font-family: inherit; text-align: left; cursor: pointer; }
+.flood-example:hover:not(:disabled) { background: rgba(255, 84, 54, .22); }
+.flood-example:disabled { opacity: .6; cursor: wait; }
+.flood-example strong { display: block; font-size: 14px; }
+.flood-example span { font-size: 12px; color: var(--text-secondary); }

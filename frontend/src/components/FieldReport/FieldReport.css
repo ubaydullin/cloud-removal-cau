@@ -1,11 +1,9 @@
-.field-report { margin-top: 20px; }
-.field-report h3 { margin: 0 0 12px; font-size: 17px; }
 .field-report__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
 .field-report article { display: flex; gap: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-elevated); }
 .field-report article > div { flex: 1; min-width: 0; }
 .field-report img { width: 190px; height: 190px; flex: none; border-radius: 8px; }
-.field-report h4 { margin: 0; font-size: 13px; font-weight: 500; color: var(--text-secondary); }
-.field-report__verdict { margin: 2px 0 8px; font-size: 16px; font-weight: 600; color: var(--text-primary); }
+.field-report h4 { margin: 0; font-size: 14px; font-weight: 500; color: var(--text-secondary); }
+.field-report__verdict { margin: 2px 0 8px; font-size: 19px; line-height: 1.25; font-weight: 600; color: var(--text-primary); }
 .field-report__verdict.is-alert { color: #ff8a73; }
 .field-report ul { margin: 0 0 8px; padding: 0; list-style: none; font-size: 13px; }
 .field-report li { display: flex; align-items: center; gap: 8px; padding: 2px 0; color: var(--text-secondary); }

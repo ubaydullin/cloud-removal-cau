@@ -85,6 +85,8 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
           <button type="button" onClick={() => setWarningsDismissed(true)} aria-label="Dismiss warnings">×</button>
         </div>
       )}
+      <FieldReport result={result} />
+
       <div
         className="result-comparison__frame"
         ref={containerRef}
@@ -114,8 +116,6 @@ export function ResultComparison({ result, loading, error }: ResultComparisonPro
         <span className="result-comparison__tag result-comparison__tag--left">Sentinel-2 input</span>
         <span className="result-comparison__tag result-comparison__tag--right">Model output</span>
       </div>
-
-      <FieldReport result={result} />
 
       <div className={`result-comparison__references`}>
         <figure>

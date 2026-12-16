@@ -18,7 +18,6 @@ export function FieldReport({ result }: { result: AnalysisResult }) {
 
   return (
     <section className="field-report" aria-label="Field report">
-      <h3>Field report</h3>
       <div className="field-report__cards">
         <article>
           <img src={`data:image/png;base64,${result.vegetation_img}`} alt="Vegetation level map of the restored image" />
@@ -41,7 +40,7 @@ export function FieldReport({ result }: { result: AnalysisResult }) {
             <>
               <img src={`data:image/png;base64,${result.water_img}`} alt="Map of usual and new open water from radar" />
               <div>
-                <h4>Flooding</h4>
+                <h4>Flooding, red = new water</h4>
                 <p className={'field-report__verdict' + (flooded ? ' is-alert' : '')}>
                   {flooded ? `Possible flooding: ${water.new}% of the patch` : 'No large new water found'}
                 </p>
