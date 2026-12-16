@@ -121,11 +121,12 @@ for i, (label, key) in enumerate(rows):
         box(R + 5, ry - 2.5, HALF - 10, 15.5, 'E6F0FA')
     for (cx, cw), v in zip(cols, (label, f"{a['psnr']:.2f}", f"{a['ssim']:.3f}", f"{a['ndvi_mae']:.3f}")):
         text(R + 10 + cx, ry, cw, 11, v, 28, BLUE if ours else INK, ours)
-e5, e4, ec, c5, cc = EXT['temporal']['all'], EXT['v4']['all'], EXT['last_clear_copy']['all'], CV['temporal']['all'], CV['last_clear_copy']['all']
+e5, e4, ec, c5, cc, cs = (EXT['temporal']['all'], EXT['v4']['all'], EXT['last_clear_copy']['all'], CV['temporal']['all'],
+                          CV['last_clear_copy']['all'], CV['single_long']['all'])
 text(R + 10, y + 127, HALF - 20, 58, [
     (f"{e5['psnr'] - e4['psnr']:+.1f} dB over our single-date model. Level with the copy in PSNR, lower NDVI error.", dict(bold=True, color=INK, size=28)),
     f"Cross-validation, 6 other places ({c5['n_patches']} patches): v5 {c5['psnr']:.1f} dB and NDVI error {c5['ndvi_mae']:.3f}; "
-    f"copy {cc['psnr']:.1f} dB and {cc['ndvi_mae']:.3f}. Here they are level.",
+    f"copy {cc['psnr']:.1f} dB and {cc['ndvi_mae']:.3f}, level. Single-date network, 4× longer training: {cs['psnr']:.1f} dB and {cs['ndvi_mae']:.3f}.",
     (f"n = {e5['n_patches']} patches, 2 places, spring and autumn 2025. ↑ higher is better, ↓ lower is better.", dict(size=20, color=GREY))], 24, gap=4)
 
 LABELS = ('Cloudy input', 'Radar', 'Last clear image', 'Single-date v4', 'Temporal v5 (ours)', 'Truth')
@@ -140,8 +141,8 @@ section(L, y, 262, 112, 'Failure case and limits')
 photo_row('failure_case', L + 10, y + 26, 242, ('Cloudy', 'Radar', 'Last clear', 'v4', 'v5 (ours)', 'Truth'))
 c = CAP['failure_case']
 text(L + 10, y + 76, 242, 34, [
-    f"Reservoir near Termez, {c['cloud']:.0%} cloud: v5 {c['psnr_v5']:.1f} dB, copy {c['psnr_copy']:.1f} dB. Under full cloud only radar shows today. "
-    'The gate did not learn: v5 is the last clear image plus change. Only two test places.'], 22)
+    f"Reservoir near Termez, {c['cloud']:.0%} cloud: v5 {c['psnr_v5']:.1f} dB, copy {c['psnr_copy']:.1f} dB. "
+    'Removing radar did not change the score. The gate did not learn: v5 is the last clear image plus change. Only two test places.'], 22)
 section(290, y, 284, 112, 'AgroCloud: plants and flooding', 'E6F0FA')
 for x, pic, label in ((300, restored, 'Restored image'), (355, flood, 'New water in red')):
     s.shapes.add_picture(pic, Mm(x), Mm(y + 26), width=Mm(51))

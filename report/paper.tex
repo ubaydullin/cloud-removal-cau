@@ -17,7 +17,7 @@ Code: \url{https://github.com/ubaydullin/cloud-removal-cau}}}
 \maketitle
 
 \begin{abstract}
-Clouds hide agricultural fields on many Sentinel-2 passes, often when a vegetation index is needed. We ask whether giving a radar-optical network the last clear image of the same place improves cloud removal at unseen locations in Uzbekistan, compared with a single-date network and with simply reusing that last clear image. Our temporal model predicts a gate and a surface change on top of the last clear image. On 28 patches from two Uzbek places that were in no training set, it reaches 33.00~dB PSNR and an NDVI error of 0.047. Our earlier single-date model reaches 26.78~dB and 0.082. The plain copy reaches 32.98~dB and 0.062. In cross-validation on six other Uzbek places the model and the copy are level. The last clear image therefore explains most of the gain, and the learned part helps NDVI only on the test places. We also present AgroCloud, a web application that runs the model on live satellite data and maps plant condition, finds new water with radar and fills the NDVI season curve of a chosen field.
+Clouds hide agricultural fields on many Sentinel-2 passes, often when a vegetation index is needed. We ask whether giving a radar-optical network the last clear image of the same place improves cloud removal at unseen locations in Uzbekistan, compared with a single-date network and with simply reusing that last clear image. Our temporal model predicts a gate and a surface change on top of the last clear image. On 28 patches from two Uzbek places that were in no training set, it reaches 33.00~dB PSNR and an NDVI error of 0.047. Our earlier single-date model reaches 26.78~dB and 0.082. The plain copy reaches 32.98~dB and 0.062. In cross-validation on six other Uzbek places the model and the copy are level. A single-date network trained four times longer on the same split stays 6~dB lower over all 15 places. The last clear image therefore explains most of the gain, and the learned part helps NDVI only on the test places. We also present AgroCloud, a web application that runs the model on live satellite data and maps plant condition, finds new water with radar and fills the NDVI season curve of a chosen field.
 \end{abstract}
 
 \section{Introduction}
@@ -145,7 +145,9 @@ Method & PSNR, dB $\uparrow$ & NDVI error $\downarrow$\\
 \end{tabular}
 \end{table}
 
-\textbf{What the parts contribute.} Table~\ref{tab:abl} uses all 15 cross-validation locations. The copy and v5 are level there too (31.5 and 31.3~dB). Removing the prior from the trained model costs about 7~dB. The single-date network under the same short budget is undertrained, because it starts from weak weights and cannot lean on a prior. We report it for completeness and base no conclusion on it.
+\textbf{What the parts contribute.} Table~\ref{tab:abl} uses all 15 cross-validation locations. The copy and v5 are level there too (31.5 and 31.3~dB). Removing the prior from the trained model costs about 7~dB. The fairest test of the research question is the single-date network with the same data, split and loss. Under the same short budget it is undertrained, because it starts from weak weights. With four times more training it reaches 25.3~dB, still 6~dB below v5, and the intervals over locations do not overlap ([24.0, 26.4] and [29.5, 33.3]~dB). The gate and change heads matter too: a plain 28-channel network with the same input and the short budget reaches only 19.2~dB, because it has to learn to copy first. We did not train it longer.
+
+\textbf{Radar did not help the restoration.} Without radar the model scores the same (31.5 and 31.3~dB). Training without autumn scenes costs about 1.2~dB, and augmentation changes little. In our application radar is useful for finding water, not for restoring colour.
 
 \textbf{The gate did not learn.} The mean gate value is 0.04--0.07 on clear pixels and 0.04--0.05 on cloudy pixels, close to its starting value of 0.05. In practice v5 is the last clear image plus a predicted change. Pasting today's clear pixels over the output, with a 250~m margin around cloud, lowered the cross-validation PSNR from 31.3 to 30.6~dB, probably because thin cloud remains in those pixels.
 
@@ -186,7 +188,7 @@ A FastAPI service finds the Sentinel-2 passes for a point and a date range, meas
 \section{Limitations}
 \begin{itemize}
 \item The main test has only two places and 28 patches. Differences of a few tenths of a decibel are not meaningful.
-\item Under full cloud only radar describes the current day. A change of colour can only be guessed (Fig.~\ref{fig:examples}, bottom).
+\item Under full cloud only radar describes the current day, and the model gains nothing measurable from it. A change of colour can only be guessed (Fig.~\ref{fig:examples}, bottom).
 \item The truth image can be 20 days away from the cloudy date. Part of the measured error is real change on the ground.
 \item The v3 starting weights had already seen Uzbek scenes, so cross-validation there may be optimistic. The external places are not affected.
 \item The external set was scored for an interim and for the final model. The number of epochs came from cross-validation only.

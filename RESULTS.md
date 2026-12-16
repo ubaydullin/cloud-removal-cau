@@ -35,10 +35,27 @@ Patches are 256 x 256 px at 10 m, metrics use the 12 real bands. Paper: [`submis
 | Cloud-mask fill | 29.49 | 0.885 | 4.63 | 0.073 |
 | **Temporal v5 (ours)** | 30.56 | 0.897 | 4.59 | 0.069 |
 
+## Ablations: cross-validation, 15 locations, 230 patches
+
+| Variant | PSNR, dB ↑ | SSIM ↑ | SAM, ° ↓ | NDVI error ↓ |
+|---|---|---|---|---|
+| Copy of last clear image | 31.47 | 0.896 | 4.45 | 0.063 |
+| **v5, full** | 31.35 | 0.898 | 4.52 | 0.063 |
+| v5, prior removed at test time | 24.42 | 0.704 | 8.50 | 0.129 |
+| No gate and change heads | 19.22 | 0.738 | 16.18 | 0.129 |
+| No radar | 31.45 | 0.898 | 4.47 | 0.061 |
+| Spring scenes only | 30.16 | 0.896 | 4.57 | 0.060 |
+| No augmentation | 31.39 | 0.898 | 4.48 | 0.062 |
+| 4-fold augmentation | 31.37 | 0.898 | 4.47 | 0.061 |
+| Single-date, same budget (undertrained) | 18.83 | 0.660 | 16.19 | 0.132 |
+| Single-date, 4x budget | 25.31 | 0.756 | 7.11 | 0.112 |
+
 ## How to read this
 
 - v5 is far ahead of the single-date v4: +6.2 dB on the Uzbek test.
 - v5 and a plain copy of the last clear image are level in PSNR. v5 has the lower NDVI error on the two Uzbek test places,
   mostly Termez in spring under full cloud. In cross-validation the two are level.
 - Two places and 28 patches are a small test. Differences of a few tenths of a dB are not meaningful.
-- v4 and v5 differ in the input and in the training recipe.
+- v4 and v5 differ in the input and in the training recipe. The fair test is the single-date network with 4x budget on the
+  same split: 25.3 dB against 31.3 dB.
+- Radar does not improve the restoration. The application uses it to find new water.

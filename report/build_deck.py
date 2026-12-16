@@ -173,9 +173,9 @@ for i, m in enumerate(shown):
         text(s, x, y + .11, w, .4, v, 16, BLUE if m == 'temporal' else INK, m == 'temporal')
 n = EXT['last_clear_copy']['all']
 card(s, .7, 5.15, 11.93, 1.0)
-c5, cc = CV['temporal']['all'], CV['last_clear_copy']['all']
+c5, cc, cs = (CV[k]['all'] for k in ('temporal', 'last_clear_copy', 'single_long'))
 text(s, .95, 5.28, 11.4, .8, [('Cross-validation on six other places in Uzbekistan', dict(size=14, bold=True, color=INK)),
-     (f"{c5['n_patches']} patches. v5: {c5['psnr']:.1f} dB, NDVI error {c5['ndvi_mae']:.3f}. Copy: {cc['psnr']:.1f} dB, NDVI error {cc['ndvi_mae']:.3f}. Here the two are level.", dict(size=13))])
+     (f"{c5['n_patches']} patches. v5: {c5['psnr']:.1f} dB, NDVI error {c5['ndvi_mae']:.3f}. Copy: {cc['psnr']:.1f} dB, {cc['ndvi_mae']:.3f}, level with v5. Single-date network, 4× longer training: {cs['psnr']:.1f} dB, {cs['ndvi_mae']:.3f}.", dict(size=13))])
 text(s, .7, 6.45, 11.9, .4, f"n = {n['n_patches']} patches, {n['n_locations']} locations, spring and autumn. PSNR and SSIM: higher is better. SAM and NDVI error: lower is better.", 12, GREY)
 
 # 7 by scene
@@ -219,7 +219,7 @@ s = slide('Failure case and limits', 'Some patches come out worse than a plain c
 c = CAP['failure_case']
 photo_row(s, 'failure_case', 1.75, 1.88)
 text(s, .7, 4.12, 11.9, .3, f"{place(c)}, {c['dates']['cloudy']}, {c['cloud']:.0%} cloud. PSNR: ours {c['psnr_v5']:.1f} dB, copy {c['psnr_copy']:.1f} dB. NDVI error: ours {c['ndvi_v5']:.3f}, copy {c['ndvi_copy']:.3f}.", 13, INK)
-for x, h, b in ((.7, 'No optical signal', 'Under 100% cloud only radar describes today. Colour change can only be guessed.'),
+for x, h, b in ((.7, 'Radar did not help here', 'Without radar the score is the same: 31.5 and 31.3 dB (15 places). Under full cloud the change is mostly a guess.'),
                 (4.78, 'The gate did not learn', 'It is about 0.05 on clear and cloudy pixels alike. v5 works as last clear image plus change.'),
                 (8.86, 'Small test', 'Two unseen places. The truth image is up to 20 days away, so part of the error is real change.')):
     card(s, x, 4.7, 3.77, 1.75)
